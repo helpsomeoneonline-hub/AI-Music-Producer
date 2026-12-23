@@ -1,2 +1,14 @@
-# AI-Music-Producer
-AI Music Producer - split songs, save the parts you love, make new music
+# AI Music Producer
+
+Android app (personal use). Splits songs into instruments on the phone, marks the moments that hit,
+and saves favourite parts as inspiration for new songs.
+
+- Step 1 (this version): add songs, split into 6 instruments, mix, mark hits, Inspiration tray
+- Step 2: Why I Like It
+- Step 3: Make a Song
+
+Splitting uses Demucs `htdemucs_6s` (MIT, Meta) in ONNX form, downloaded once and checked by SHA-256.
+
+## Build
+Every push to `main` tests the app on an Android emulator. With the `SIGNING_BUNDLE` secret set, it also
+publishes a signed APK under Releases. `signing/cert-sha256.txt` is the expected signing certificate.

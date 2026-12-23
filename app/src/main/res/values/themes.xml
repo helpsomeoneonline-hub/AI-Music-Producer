@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.MusicProducer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#EAF4FF</item>
+    </style>
+</resources>
