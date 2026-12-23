@@ -46,7 +46,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           ram-size: 4096M
-          disk-size: 6000M
+          disk-size: 4000M
           script: bash .github/emulator.sh
 
   release:
