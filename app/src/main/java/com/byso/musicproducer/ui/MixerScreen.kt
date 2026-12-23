@@ -168,6 +168,7 @@ fun MixerScreen(song: Song, job: Job?, pad: PaddingValues, onBack: () -> Unit) {
                 }
             }
         }
+        item(key = "why") { WhyCard(song) { t -> player?.let { it.seekMs(((t - 1).coerceAtLeast(0.0) * 1000).toLong()); it.play() } } }
         if (!mine && (!song.isSplit || song.isPartial)) item {
             Card3D {
                 Text(if (song.isPartial) "Split the whole song" else "Split into instruments", color = C.Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)

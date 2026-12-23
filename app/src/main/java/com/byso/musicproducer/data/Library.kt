@@ -31,6 +31,8 @@ data class Song(
     val splitTookMs: Long = 0,
     val hits: List<Long> = emptyList(),
     val interrupted: Boolean = false,
+    /** 1 like, -1 not for me, 0 not said */
+    val rating: Int = 0,
     val added: Long = System.currentTimeMillis(),
 ) {
     val isSplit get() = splitMs > 0
@@ -53,6 +55,7 @@ object Library {
     fun original(id: String) = File(dir(id), "original")
     fun stemsDir(id: String) = File(dir(id), "stems")
     fun clipFile(id: String) = File(clipsDir, "$id.wav")
+    private val decodeLock = Any()
     private fun fullWav(id: String) = File(app.cacheDir, "$id.wav")
 
     fun init(ctx: Context) {
@@ -113,6 +116,7 @@ object Library {
     @Synchronized fun remove(id: String) {
         songFlow.value = songFlow.value.filter { it.id != id }
         dir(id).deleteRecursively(); fullWav(id).delete()
+        com.byso.musicproducer.taste.Taste.forget(id)
     }
 
     fun removeStems(id: String) {
@@ -124,10 +128,10 @@ object Library {
 
     /** Full song as WAV; decoded once, then reused while the cache keeps it. */
     fun decoded(id: String, cancelled: () -> Boolean = { false }): File = fullWav(id).also { f ->
-        if (!f.exists()) {
+        synchronized(decodeLock) { if (!f.exists()) {
             app.cacheDir.listFiles { x -> x.name.endsWith(".wav") || x.name.endsWith(".part") }?.forEach { it.delete() }
             Decoder.toWav(original(id), f, cancelled)
-        }
+        } }
     }
 
     fun saveClip(song: Song, stem: Stem, centerMs: Long, lengthMs: Long): Clip {
@@ -191,13 +195,13 @@ object Library {
 
     private fun toJson(s: Song) = JSONObject().put("id", s.id).put("title", s.title).put("artist", s.artist)
         .put("durationMs", s.durationMs).put("splitMs", s.splitMs).put("splitTookMs", s.splitTookMs)
-        .put("hits", JSONArray(s.hits)).put("interrupted", s.interrupted).put("added", s.added)
+        .put("hits", JSONArray(s.hits)).put("interrupted", s.interrupted).put("rating", s.rating).put("added", s.added)
 
     private fun readSong(o: JSONObject): Song {
         val h = o.getJSONArray("hits")
         return Song(
             o.getString("id"), o.getString("title"), o.optString("artist"), o.getLong("durationMs"), o.getLong("splitMs"),
-            o.optLong("splitTookMs"), (0 until h.length()).map { h.getLong(it) }, o.optBoolean("interrupted"), o.getLong("added"),
+            o.optLong("splitTookMs"), (0 until h.length()).map { h.getLong(it) }, o.optBoolean("interrupted"), o.optInt("rating"), o.getLong("added"),
         )
     }
 }

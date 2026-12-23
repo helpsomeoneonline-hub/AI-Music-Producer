@@ -3,8 +3,8 @@
 Android app (personal use). Splits songs into instruments on the phone, marks the moments that hit,
 and saves favourite parts as inspiration for new songs.
 
-- Step 1 (this version): add songs, split into 6 instruments, mix, mark hits, Inspiration tray
-- Step 2: Why I Like It
+- Step 1: add songs, split into 6 instruments, mix, mark hits, Inspiration tray
+- Step 2 (this version): Why I Like It and My Taste, using your own OpenAI or Gemini key
 - Step 3: Make a Song
 
 Splitting uses Demucs `htdemucs_6s` (MIT, Meta) in ONNX form (phone build by AudioWeb, Andremi/audioweb-models), downloaded once and checked by SHA-256.

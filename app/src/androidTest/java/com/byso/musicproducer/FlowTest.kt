@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.byso.musicproducer.audio.RATE
 import com.byso.musicproducer.audio.WavWriter
@@ -85,11 +86,75 @@ class FlowTest {
         rule.waitUntil(10_000) { Library.clips.value.size == 1 }
         assertEquals(10_000L, Library.clips.value[0].lengthMs)
         Library.exportToMusic(Library.clipFile(Library.clips.value[0].id), "ci test")
+        whyAndTaste(ctx, id)
         inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         rule.waitUntil(5000) { rule.onAllNodesWithText("Inspiration").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Inspiration").performClick()
         shot("7-inspiration")
         rule.onNodeWithText("Play").performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithText("Stop").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** The "why" journey with a stand-in for the AI, so no key or money is needed. */
+    private fun whyAndTaste(ctx: android.content.Context, id: String) {
+        var audio = ByteArray(0)
+        val whyText = org.json.JSONObject("""{"headline":"The deep drum lands before anything else, and the bass never lets go.","instant_hook_at_seconds":0,"instant_hook":"A heavy, round drum hits on the very first beat with nothing in front of it.","reasons":[{"title":"The drum hits you first","explanation":"There is no slow build. The low drum is there from the first moment.","at_seconds":0},{"title":"One bass note that stays","explanation":"The bass holds under everything, so the song feels steady.","at_seconds":4},{"title":"Plenty of space","explanation":"Only three sounds are playing, so each one stands out.","at_seconds":-1}],"recipe":["Drum on the first beat","Long, steady bass note","Few sounds at once","About 120 beats a minute"],"taste_match_percent":0,"confidence":"low"}""").toString()
+        val tasteText = org.json.JSONObject("""{"headline":"You like songs that hit straight away and keep a heavy, steady bottom end.","loves":[{"title":"No waiting","explanation":"All 3 liked songs are at full energy within a second."},{"title":"Deep, held bass","explanation":"The bass stays under the whole song in all 3."}],"avoids":[],"why_so_instantly":"The drum and bass land together in the first second, so there is nothing to wait for.","try_next":"Add a song you like that starts slowly. It will show if the fast start really matters to you.","confidence":"low"}""").toString()
+        com.byso.musicproducer.taste.Taste.client = com.byso.musicproducer.taste.AiClient { m, _, h, b ->
+            assertEquals("Bearer sk-test-key", h["Authorization"])
+            if (m == "GET") 200 to "{}" else {
+                val c = org.json.JSONObject(b!!).getJSONArray("input").getJSONObject(1).getJSONArray("content")
+                val withAudio = c.getJSONObject(0).getString("type") == "input_audio"
+                if (withAudio) audio = android.util.Base64.decode(c.getJSONObject(0).getString("audio_url").substringAfter("base64,"), 0)
+                Thread.sleep(500)
+                val out = org.json.JSONArray().put(org.json.JSONObject().put("type", "message").put("content", org.json.JSONArray().put(org.json.JSONObject().put("type", "output_text").put("text", if (withAudio) whyText else tasteText))))
+                200 to org.json.JSONObject().put("status", "completed").put("output", out).put("usage", org.json.JSONObject().put("output_tokens", 900)).toString()
+            }
+        }
+        // Key goes in through the real Settings screen.
+        inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Paste your OpenAI key").performTextInput("sk-test-key")
+        rule.onAllNodesWithText("Save").onFirst().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("The key works.").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("sk-test-key", com.byso.musicproducer.taste.Keys.get(ctx, com.byso.musicproducer.taste.Ai.ASTRA))
+        assertTrue("key stored in the open", ctx.getSharedPreferences("keys", 0).all.values.none { "sk-test" in it.toString() })
+        inst.uiAutomation.executeShellCommand("input keyevent 111").close(); Thread.sleep(800)
+        shot("8-settings")
+        rule.onNodeWithText("My Songs").performClick()
+        rule.onAllNodesWithText("I like it").onFirst().performClick()
+        shot("9-rated")
+        rule.onAllNodesWithText("Open").onFirst().performClick()
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
+        scrollTo("Tell me why"); rule.onNodeWithText("Tell me why").performClick()
+        shot("10-ask")
+        rule.onNodeWithText("Send").performClick()
+        rule.waitUntil(90_000) { com.byso.musicproducer.taste.Taste.busy.value == null }
+        assertNull(com.byso.musicproducer.taste.Taste.error.value)
+        // The audio really is an M4A of the whole song.
+        val f = File(ctx.cacheDir, "check.m4a").apply { writeBytes(audio) }
+        val r = android.media.MediaMetadataRetriever(); r.setDataSource(f.path)
+        val ms = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong(); r.release()
+        assertTrue("audio is $ms ms", kotlin.math.abs(ms - 12_000) < 300)
+        val facts = org.json.JSONObject(File(Library.dir(id), "facts.json").readText())
+        println("emulator facts $facts")
+        assertTrue(facts.has("instruments")); assertEquals(1, facts.getJSONArray("moments_the_listener_tapped").length())
+        rule.waitUntil(5000) { rule.onAllNodesWithText("The recipe").fetchSemanticsNodes().isNotEmpty() }
+        scrollTo("Why I like it"); shot("11-why")
+        rule.onAllNodesWithText("Right").onFirst().performClick()
+        rule.waitUntil(5000) { com.byso.musicproducer.taste.Taste.whys.value[id]!!.reasons[0].mark == 1 }
+        // Three liked songs unlock the taste profile.
+        repeat(2) { val s = Library.add(Uri.fromFile(Library.original(id))); Library.update(s.id) { x -> x.copy(rating = 1) } }
+        inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        rule.waitUntil(5000) { rule.onAllNodesWithText("My Taste").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("My Taste").performClick()
+        rule.onNodeWithText("Find my taste").performClick(); rule.onNodeWithText("Send").performClick()
+        rule.waitUntil(120_000) { com.byso.musicproducer.taste.Taste.busy.value == null }
+        assertNull(com.byso.musicproducer.taste.Taste.error.value)
+        shot("12-taste")
+        rule.onNodeWithText("My Songs").performClick()
+        rule.onAllNodesWithText("Open").onFirst().performClick()
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Back").fetchSemanticsNodes().isNotEmpty() }
     }
 }

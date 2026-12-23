@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -81,13 +83,13 @@ private fun Root() {
     val songs by Library.songs.collectAsStateWithLifecycle()
     val job by SplitService.job.collectAsStateWithLifecycle()
     val song = songs.firstOrNull { it.id == open }
-    if (song != null) BackHandler { open = null } else if (tab == 1) BackHandler { tab = 0 }
+    if (song != null) BackHandler { open = null } else if (tab != 0) BackHandler { tab = 0 }
 
     Scaffold(
         containerColor = C.Bg, contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             if (song == null) NavigationBar(containerColor = C.White) {
-                listOf("My Songs" to Icons.Filled.PlayArrow, "Inspiration" to Icons.Filled.Favorite).forEachIndexed { i, (label, icon) ->
+                listOf("My Songs" to Icons.Filled.PlayArrow, "My Taste" to Icons.Filled.Star, "Inspiration" to Icons.Filled.Favorite, "Settings" to Icons.Filled.Settings).forEachIndexed { i, (label, icon) ->
                     NavigationBarItem(
                         selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, null) }, label = { Text(label, fontWeight = FontWeight.Bold) },
                         colors = NavigationBarItemDefaults.colors(
@@ -104,7 +106,9 @@ private fun Root() {
                 when {
                     song != null -> MixerScreen(song, job, pad, onBack = { open = null })
                     tab == 0 -> SongsScreen(songs, pad) { open = it }
-                    else -> InspirationScreen(pad)
+                    tab == 1 -> TasteScreen(pad)
+                    tab == 2 -> InspirationScreen(pad)
+                    else -> SettingsScreen(pad)
                 }
             }
         }
@@ -153,6 +157,7 @@ private fun SongsScreen(songs: List<Song>, pad: PaddingValues, onOpen: (String) 
                     }
                     Text(listOf(s.artist, clock(s.durationMs), state).filter { it.isNotBlank() }.joinToString("  •  "), color = C.Muted, fontSize = 14.sp)
                 }
+                RateRow(s)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Btn3D("Open", { onOpen(s.id) }, Modifier.weight(1f), color = C.Blue)
                     Btn3D("Delete", { del = s }, color = C.Muted, enabled = job?.songId != s.id)
