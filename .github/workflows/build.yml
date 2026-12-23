@@ -33,6 +33,9 @@ jobs:
       - name: Engine tests with the real AI model
         run: MODEL_FILE="$RUNNER_TEMP/model.onnx" gradle :app:testDebugUnitTest --no-daemon
 
+      - name: Free disk space for the emulator
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /opt/az && df -h /
+
       - name: Allow the emulator to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
