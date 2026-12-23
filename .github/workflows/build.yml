@@ -9,7 +9,7 @@ jobs:
     steps:
       - run: |
           nproc; free -m
-          pip install -q --break-system-packages onnxruntime==1.22.1 onnx numpy
+          pip install -q --break-system-packages onnxruntime==1.24.3 onnx numpy
           curl -fsL -o fp16.onnx $U/htdemucs_6s_fp16weights.onnx
           curl -fsL -o fp32.onnx $U/htdemucs_6s.onnx
           cat > m.py <<'P'
