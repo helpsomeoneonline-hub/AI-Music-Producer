@@ -1,34 +1,16 @@
 name: diag
 on: { push: { branches: [diag] } }
-env:
-  U: https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/49df9b6989cf2150840ea65b0bef77a2e471b678
 jobs:
   d:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - uses: actions/checkout@v4
       - run: |
-          nproc; free -m
           pip install -q --break-system-packages onnxruntime==1.24.3 onnx numpy
-          curl -fsL -o fp16.onnx $U/htdemucs_6s_fp16weights.onnx
-          curl -fsL -o fp32.onnx $U/htdemucs_6s.onnx
-          cat > m.py <<'P'
-          import sys,time,numpy as np,onnxruntime as o
-          f,arena,pat,lvl=sys.argv[1:]
-          s=o.SessionOptions(); s.enable_cpu_mem_arena=arena=='1'; s.enable_mem_pattern=pat=='1'
-          s.graph_optimization_level={'all':o.GraphOptimizationLevel.ORT_ENABLE_ALL,'ext':o.GraphOptimizationLevel.ORT_ENABLE_EXTENDED,'basic':o.GraphOptimizationLevel.ORT_ENABLE_BASIC}[lvl]
-          hw=lambda:[int(l.split()[1])//1024 for l in open('/proc/self/status') if l.startswith(('VmHWM','VmRSS'))]
-          t=time.time(); x=o.InferenceSession(f,s,providers=['CPUExecutionProvider']); a=time.time()-t; h=hw()
-          n=np.random.default_rng(0).normal(0,.1,(1,2,343980)).astype('f')
-          T=[]
-          for _ in range(2):
-              t=time.time(); y=x.run(None,{x.get_inputs()[0].name:n})[0]; T.append(round(time.time()-t,1))
-          print(sys.argv[1:],'load',round(a,1),'s mem(load hwm,rss)',h,'run',T,'mem',hw(),y.shape,float(abs(y).sum()),flush=True)
-          P
-          for a in "fp16.onnx 0 0 all" "fp16.onnx 1 1 all" "fp16.onnx 1 0 all" "fp32.onnx 0 0 all" "fp16.onnx 0 0 basic"; do
-            (ulimit -v 14000000; timeout 240 python3 m.py $a 2>&1 | tail -3) || echo "FAIL $a"
-          done
-          python3 - <<'P'
-          import onnx,collections
-          m=onnx.load('fp16.onnx'); print(collections.Counter(n.op_type for n in m.graph.node).most_common(40))
-          P
+          H=https://huggingface.co
+          curl -s $H/api/models/Andremi/audioweb-models | python3 -c "import json,sys;d=json.load(sys.stdin);print('REV',d['sha'],[s['rfilename'] for s in d['siblings']])"
+          curl -fsL -o full.onnx $H/StemSplitio/htdemucs-6s-onnx/resolve/49df9b6989cf2150840ea65b0bef77a2e471b678/htdemucs_6s_fp16weights.onnx
+          for s in 78 39; do curl -fsL -o s$s.onnx $H/Andremi/audioweb-models/resolve/main/demucs_htdemucs_6s_s${s}_fp16w_ca.onnx || echo "DL FAIL $s"; ls -l s$s.onnx; sha256sum s$s.onnx; done
+          python3 diag.py info; python3 diag.py ref
+          for s in 78 39; do for a in "1 1" "0 0"; do python3 diag.py cut $s $a 2>&1 | grep -v pci_bus; done; done
