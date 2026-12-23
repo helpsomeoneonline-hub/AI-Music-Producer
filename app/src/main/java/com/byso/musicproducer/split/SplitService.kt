@@ -18,6 +18,8 @@ import com.byso.musicproducer.R
 import com.byso.musicproducer.audio.RATE
 import com.byso.musicproducer.audio.WavReader
 import com.byso.musicproducer.data.Library
+import com.byso.musicproducer.diag.Diag
+import com.byso.musicproducer.taste.Problem
 import com.byso.musicproducer.ui.MainActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +44,7 @@ class SplitService : Service() {
             jobFlow.value = Job(songId, "Getting ready", 0f)
             try {
                 ContextCompat.startForegroundService(ctx, Intent(ctx, SplitService::class.java).putExtra("id", songId).putExtra("seconds", seconds))
-            } catch (e: Exception) { jobFlow.value = null; errFlow.value = "Android would not start the splitter. Please try again." }
+            } catch (e: Exception) { Diag.problem("Splitting", e); jobFlow.value = null; errFlow.value = "Android would not start the splitter. Please try again." }
         }
         fun cancel() { stop = true }
         fun clearError() { errFlow.value = null }
@@ -65,8 +67,9 @@ class SplitService : Service() {
             val wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "musicproducer:split")
             wake.acquire(4 * 3600_000L)
             try { work(id, seconds) } catch (_: CancellationException) {
-            } catch (_: OutOfMemoryError) { errFlow.value = "Your phone ran out of memory. Close other apps and try again."
-            } catch (e: Throwable) { errFlow.value = e.message ?: "Splitting failed (${e.javaClass.simpleName})"
+            } catch (e: Throwable) {
+                Diag.problem("Splitting", e)
+                val p = Problem.of(e); errFlow.value = p.what + "\n" + p.fix
             } finally {
                 File(Library.dir(id), "stems.part").deleteRecursively()
                 runCatching { Library.update(id) { it.copy(interrupted = false) } }
@@ -113,6 +116,7 @@ class SplitService : Service() {
         val dir = Library.stemsDir(id)
         dir.deleteRecursively()
         if (!part.renameTo(dir)) throw java.io.IOException("Could not save the instruments")
+        Diag.note("Splitting", "${frames / RATE}s of music split in ${took / 1000}s")
         Library.update(song.id) {
             it.copy(splitMs = frames * 1000 / RATE, splitTookMs = took, durationMs = all * 1000 / RATE, interrupted = false)
         }

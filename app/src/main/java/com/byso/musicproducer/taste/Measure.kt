@@ -38,6 +38,7 @@ object Measure {
             val sum = Array(4) { DoubleArray(nSlices) }
             val cnt = IntArray(nSlices)
             val flux = DoubleArray(frames)
+            val lowFlux = DoubleArray(frames)
             val chroma = DoubleArray(12)
             val fft = Fft(N)
             val win = FloatArray(N) { (0.5 - 0.5 * cos(2 * PI * it / N)).toFloat() }
@@ -57,7 +58,7 @@ object Measure {
                     fft.re[i] = v * win[i]; fft.im[i] = 0f; pow += v * v
                 }
                 fft.run()
-                var low = 0.0; var all = 1e-12; var cen = 0.0; var fl = 0.0
+                var low = 0.0; var all = 1e-12; var cen = 0.0; var fl = 0.0; var lf = 0.0
                 for (k in 1 until N / 2) {
                     val p = fft.re[k] * fft.re[k] + fft.im[k] * fft.im[k]
                     val f = k * RATE / N.toDouble()
@@ -65,21 +66,23 @@ object Measure {
                     all += p
                     val m = sqrt(p)
                     cen += m * f; mag[k] = ln(1f + 10f * m)
-                    val d = mag[k] - prev[k]; if (d > 0) fl += d
+                    val d = mag[k] - prev[k]; if (d > 0) { fl += d; if (f < 200) lf += d }
                     prev[k] = mag[k]
                     if (pc[k] >= 0) chroma[pc[k]] += m.toDouble()
                 }
                 flux[t] = if (t == 0) 0.0 else fl
+                lowFlux[t] = if (t == 0) 0.0 else lf
                 var ms = 1e-9; for (k in 1 until N / 2) ms += sqrt(fft.re[k] * fft.re[k] + fft.im[k] * fft.im[k])
                 val s = ((t * HOP + N / 2) / RATE.toDouble() / SLICE).toInt().coerceAtMost(nSlices - 1)
                 sum[0][s] += pow / N; sum[1][s] += pow / N * low / all; sum[2][s] += cen / ms; cnt[s]++
             }
             // Onsets: flux peaks that stand clear of their surroundings.
-            val nov = DoubleArray(frames) { t ->
+            fun stand(x: DoubleArray) = DoubleArray(frames) { t ->
                 var a = 0.0; var c = 0
-                for (j in max(0, t - 40)..minOf(frames - 1, t + 40)) { a += flux[j]; c++ }
-                max(0.0, flux[t] - a / c)
+                for (j in max(0, t - 40)..minOf(frames - 1, t + 40)) { a += x[j]; c++ }
+                max(0.0, x[t] - a / c)
             }
+            val nov = stand(flux)
             val typical = nov.average()
             for (t in 2 until frames - 2) if (nov[t] > typical * 2.5 && nov[t] >= nov[t - 1] && nov[t] > nov[t + 1] && nov[t] >= nov[t - 2] && nov[t] > nov[t + 2])
                 sum[3][((t * HOP) / RATE.toDouble() / SLICE).toInt().coerceAtMost(nSlices - 1)] += 1.0
@@ -88,7 +91,7 @@ object Measure {
 
             val o = JSONObject()
             o.put("seconds", round(secs))
-            tempo(nov)?.let { (bpm, strength) -> o.put("tempo_bpm", round(bpm)); o.put("beat_steadiness_0_to_1", round(strength, 2)) }
+            tempo(nov, stand(lowFlux))?.let { (bpm, strength) -> o.put("tempo_bpm", round(bpm)); o.put("beat_steadiness_0_to_1", round(strength, 2)) }
             o.put("likely_key", key(chroma))
             val total = c.loud.average().coerceAtLeast(1e-12)
             o.put("bass_share_percent", (100 * c.bass.average() / total).roundToInt())
@@ -159,12 +162,14 @@ object Measure {
         return JSONArray().also { a -> taken.sorted().forEach { a.put(JSONObject().put("at_seconds", round(it * SLICE)).put("change_db", round(d[it]))) } }
     }
 
-    private fun tempo(nov: DoubleArray): Pair<Double, Double>? {
+    private fun tempo(nov: DoubleArray, low: DoubleArray): Pair<Double, Double>? {
         if (nov.size < FPS * 6) return null
-        fun ac(lag: Int): Double { var s = 0.0; for (i in 0 until nov.size - lag) s += nov[i] * nov[i + lag]; return s / (nov.size - lag) }
+        fun ac(lag: Int, x: DoubleArray = nov): Double { var s = 0.0; for (i in 0 until x.size - lag) s += x[i] * x[i + lag]; return s / (x.size - lag) }
         val zero = ac(0); if (zero <= 0) return null
         val lo = (FPS * 60 / 190).toInt(); val hi = (FPS * 60 / 60).toInt()
-        val a = DoubleArray(hi + 2) { if (it < lo - 1) 0.0 else ac(it) }
+        // The low drum says where the beat is; hats alone can point at the wrong pulse.
+        val zeroLow = ac(0, low)
+        val a = DoubleArray(hi + 2) { if (it < lo - 1) 0.0 else ac(it) / zero + (if (zeroLow > 0) ac(it, low) / zeroLow else 0.0) }
         // Most music sits near 110 BPM; this settles half-time / double-time ties.
         val best = (lo..hi).maxByOrNull { l -> val bpm = 60 * FPS / l; a[l] * exp(-0.5 * (ln(bpm / 110) / ln(2.0) / 0.8).pow(2)) } ?: return null
         // Measuring over four beats gives a much finer reading.
@@ -174,7 +179,7 @@ object Measure {
             val off = if (m in 1 until v.size - 1) { val den = v[m - 1] - 2 * v[m] + v[m + 1]; if (den != 0.0) 0.5 * (v[m - 1] - v[m + 1]) / den else 0.0 } else 0.0
             (q[m] + off) / 4
         }
-        return 60 * FPS / lag to (a[best] / zero).coerceIn(0.0, 1.0)
+        return 60 * FPS / lag to (ac(best) / zero).coerceIn(0.0, 1.0)
     }
 
     private fun key(ch: DoubleArray): String {

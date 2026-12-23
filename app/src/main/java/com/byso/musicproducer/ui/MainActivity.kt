@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
 private fun Root() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var diag by rememberSaveable { mutableStateOf(false) }
     val songs by Library.songs.collectAsStateWithLifecycle()
     val job by SplitService.job.collectAsStateWithLifecycle()
     val song = songs.firstOrNull { it.id == open }
@@ -91,7 +92,7 @@ private fun Root() {
             if (song == null) NavigationBar(containerColor = C.White) {
                 listOf("My Songs" to Icons.Filled.PlayArrow, "My Taste" to Icons.Filled.Star, "Inspiration" to Icons.Filled.Favorite, "Settings" to Icons.Filled.Settings).forEachIndexed { i, (label, icon) ->
                     NavigationBarItem(
-                        selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, null) }, label = { Text(label, fontWeight = FontWeight.Bold) },
+                        selected = tab == i, onClick = { tab = i; diag = false }, icon = { Icon(icon, null) }, label = { Text(label, fontWeight = FontWeight.Bold) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = C.White, indicatorColor = C.Coral, selectedTextColor = C.Coral,
                             unselectedIconColor = C.Muted, unselectedTextColor = C.Muted,
@@ -108,7 +109,8 @@ private fun Root() {
                     tab == 0 -> SongsScreen(songs, pad) { open = it }
                     tab == 1 -> TasteScreen(pad)
                     tab == 2 -> InspirationScreen(pad)
-                    else -> SettingsScreen(pad)
+                    diag -> { BackHandler { diag = false }; DiagScreen(pad) { diag = false } }
+                    else -> SettingsScreen(pad) { diag = true }
                 }
             }
         }
@@ -131,7 +133,7 @@ private fun SongsScreen(songs: List<Song>, pad: PaddingValues, onOpen: (String) 
         scope.launch {
             for (u in uris) {
                 val err = withContext(Dispatchers.IO) { runCatching { Library.add(u) }.exceptionOrNull() }
-                if (err != null) toast(ctx, err.message ?: "That file could not be added")
+                if (err != null) { com.byso.musicproducer.diag.Diag.problem("Adding a song", err); toast(ctx, (err.message ?: "That file could not be added") + ". See Diagnostics in Settings.") }
                 adding--
             }
         }

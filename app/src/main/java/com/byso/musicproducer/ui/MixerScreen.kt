@@ -113,7 +113,10 @@ fun MixerScreen(song: Song, job: Job?, pad: PaddingValues, onBack: () -> Unit) {
             wave = withContext(Dispatchers.IO) { peaks(files) }
             player = Player(ctx, files)
             applyGains()
-        } catch (e: java.io.IOException) { loadError = e.message ?: "This song could not be opened" }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            com.byso.musicproducer.diag.Diag.problem("Opening a song", e)
+            loadError = com.byso.musicproducer.taste.Problem.of(e).let { it.what + "\n" + it.fix }
+        }
     }
     DisposableEffect(Unit) { onDispose { player?.close(); player = null } }
     LifecycleStartEffect(Unit) { onStopOrDispose { player?.pause() } }

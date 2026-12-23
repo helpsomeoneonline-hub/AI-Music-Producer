@@ -44,7 +44,7 @@ class TasteTest {
             println("$bpm -> $m")
             val got = m.getDouble("tempo_bpm")
             assertTrue("tempo $got for $bpm", listOf(bpm, bpm / 2, bpm * 2).any { abs(got - it) < 1.0 })
-            if (bpm in 90.0..130.0) assertTrue("octave $got", abs(got - bpm) < 1.0)
+            if (bpm in 75.0..160.0) assertTrue("octave $got", abs(got - bpm) < 1.0)
             assertEquals("C major", m.getString("likely_key"))
             val j = m.getJSONArray("biggest_energy_jumps")
             assertTrue("drop: $j", (0 until j.length()).any { abs(j.getJSONObject(it).getDouble("at_seconds") - 14) <= 1 && j.getJSONObject(it).getDouble("change_db") > 5 })

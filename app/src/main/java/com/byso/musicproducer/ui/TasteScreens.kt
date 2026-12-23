@@ -55,6 +55,15 @@ private fun Small(t: String) = Text(t, color = C.Muted, fontSize = 14.sp)
 @Composable
 private fun Head(t: String) = Text(t, color = C.Ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
 
+/** One tap swaps the AI everywhere. Locked while one is working. */
+@Composable
+private fun AiSwitch(b0: Boolean) {
+    val now by Taste.ai.collectAsStateWithLifecycle()
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Ai.entries.forEach { a -> Btn3D(a.label, { Taste.choose(a) }, Modifier.weight(1f), color = C.Orange, textColor = C.Ink, height = 44.dp, fontSize = 14, enabled = !b0 || now == a, raised = now == a) }
+    }
+}
+
 @Composable
 private fun CostDialog(ai: Ai, what: String, cost: Pair<Double, Double>, onNo: () -> Unit, onYes: () -> Unit) = AlertDialog(
     onDismissRequest = onNo, title = { Text("Ask ${ai.label}?") },
@@ -67,13 +76,16 @@ fun WhyCard(song: Song, playAt: (Double) -> Unit) {
     val ctx = LocalContext.current
     val busy by Taste.busy.collectAsStateWithLifecycle()
     val error by Taste.error.collectAsStateWithLifecycle()
-    val why = Taste.whys.collectAsStateWithLifecycle().value[song.id]
+    val ai = Taste.ai.collectAsStateWithLifecycle().value
+    val why = Taste.whys.collectAsStateWithLifecycle().value[song.id]?.get(ai)
     var ask by remember { mutableStateOf(false) }
-    val ai = Keys.chosen(ctx)
+    val both = Taste.whys.collectAsStateWithLifecycle().value[song.id].orEmpty().size > 1
     val title = when (song.rating) { 1 -> "Why I like it"; -1 -> "Why it's not for me"; else -> "What stands out" }
     Card3D {
         Head(title)
         RateRow(song)
+        AiSwitch(b0 = busy != null)
+        if (both) Small("Both AIs have answered. Switch to compare them.")
         val b = busy
         when {
             b?.songId == song.id -> {
@@ -91,7 +103,7 @@ fun WhyCard(song: Song, playAt: (Double) -> Unit) {
                 Btn3D("Tell me why", { ask = true }, Modifier.fillMaxWidth(), height = 56.dp, fontSize = 18, enabled = b == null && Keys.has(ctx, ai))
             }
         }
-        error?.let { Text(it, color = C.Coral, fontSize = 15.sp, fontWeight = FontWeight.Bold); Btn3D("OK", { Taste.clearError() }, color = C.Muted, height = 44.dp) }
+        error?.let { Text(it.what, color = C.Coral, fontSize = 15.sp, fontWeight = FontWeight.Bold); Body("Fix: " + it.fix); Btn3D("OK", { Taste.clearError() }, color = C.Muted, height = 44.dp) }
         if (why != null && b?.songId != song.id) {
             Text(why.headline, color = C.Coral, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
             why.match?.let { Body("Fits your taste: $it%"); Bar(it / 100f, C.Green) }
@@ -106,8 +118,8 @@ fun WhyCard(song: Song, playAt: (Double) -> Unit) {
                     Body(r.text)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         r.atSec?.let { t -> Btn3D("Play ${clock((t * 1000).toLong())}", { playAt(t) }, color = C.Green, height = 42.dp, fontSize = 14) }
-                        Btn3D("Right", { Taste.mark(song.id, i, if (r.mark == 1) 0 else 1) }, color = C.Blue, height = 42.dp, fontSize = 14, raised = r.mark == 1)
-                        Btn3D("Wrong", { Taste.mark(song.id, i, if (r.mark == -1) 0 else -1) }, color = C.Muted, height = 42.dp, fontSize = 14, raised = r.mark == -1)
+                        Btn3D("Right", { Taste.mark(song.id, ai, i, if (r.mark == 1) 0 else 1) }, color = C.Blue, height = 42.dp, fontSize = 14, raised = r.mark == 1)
+                        Btn3D("Wrong", { Taste.mark(song.id, ai, i, if (r.mark == -1) 0 else -1) }, color = C.Muted, height = 42.dp, fontSize = 14, raised = r.mark == -1)
                     }
                 }
             }
@@ -130,9 +142,10 @@ fun TasteScreen(pad: PaddingValues) {
     val songs by Library.songs.collectAsStateWithLifecycle()
     val busy by Taste.busy.collectAsStateWithLifecycle()
     val error by Taste.error.collectAsStateWithLifecycle()
-    val p by Taste.profile.collectAsStateWithLifecycle()
+    val profiles by Taste.profiles.collectAsStateWithLifecycle()
     var ask by remember { mutableStateOf(false) }
-    val ai = Keys.chosen(ctx)
+    val ai = Taste.ai.collectAsStateWithLifecycle().value
+    val p = profiles[ai]
     val likes = songs.count { it.rating > 0 }; val nots = songs.count { it.rating < 0 }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pad.plusEdges(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Title("My Taste", "What the songs you like have in common") }
@@ -145,13 +158,15 @@ fun TasteScreen(pad: PaddingValues) {
                     likes < 10 || nots < 10 -> "Good start. 10 of each makes it much sharper."
                     else -> "Plenty to work with."
                 })
+                AiSwitch(b0 = busy != null)
+                if (profiles.size > 1) Small("Both AIs have a view of your taste. Switch to compare them.")
                 val b = busy
                 if (b != null && b.songId == null) {
                     Body(b.step + "..."); Small("Keep the app open.")
                     Btn3D("Stop", { Taste.stop() }, color = C.Muted)
                 } else Btn3D(if (p == null) "Find my taste" else "Update my taste", { ask = true }, Modifier.fillMaxWidth(), height = 56.dp, fontSize = 18, enabled = b == null && likes >= 3 && Keys.has(ctx, ai))
                 if (!Keys.has(ctx, ai)) Small("Add your ${ai.company} key in Settings first.")
-                error?.let { Text(it, color = C.Coral, fontSize = 15.sp, fontWeight = FontWeight.Bold); Btn3D("OK", { Taste.clearError() }, color = C.Muted, height = 44.dp) }
+                error?.let { Text(it.what, color = C.Coral, fontSize = 15.sp, fontWeight = FontWeight.Bold); Body("Fix: " + it.fix); Btn3D("OK", { Taste.clearError() }, color = C.Muted, height = 44.dp) }
             }
         }
         p?.let { x ->
@@ -173,21 +188,28 @@ private fun Traits(title: String, l: List<Trait>) = Card3D {
 }
 
 @Composable
-fun SettingsScreen(pad: PaddingValues) {
+fun SettingsScreen(pad: PaddingValues, onDiag: () -> Unit) {
     val ctx = LocalContext.current
-    var chosen by remember { mutableStateOf(Keys.chosen(ctx)) }
+    val problems = com.byso.musicproducer.diag.Diag.entries.collectAsStateWithLifecycle().value.count { it.isProblem }
+    val busy by Taste.busy.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pad.plusEdges(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Title("Settings", "Your AI keys stay on this phone, locked") }
         item {
             Tray {
                 Text("Which AI listens to your songs?", color = C.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Ai.entries.forEach { a -> Btn3D(a.label, { Keys.choose(ctx, a); chosen = a }, Modifier.weight(1f), color = C.Coral, raised = chosen == a) }
-                }
+                AiSwitch(b0 = busy != null)
+                Small("You can also switch on any song and in My Taste.")
             }
         }
         item { KeyCard(Ai.ASTRA, "OpenAI key", "Used by Astra 6.3. It starts with sk-") }
         item { KeyCard(Ai.GEMINI, "Gemini key", "Used by Gemini 4 Argon now, and for making songs later. It needs billing turned on.") }
+        item {
+            Card3D {
+                Head("Diagnostics")
+                Small(if (problems == 0) "No problems recorded." else "$problems problems recorded, with the cause and fix for each.")
+                Btn3D("Open diagnostics", onDiag, Modifier.fillMaxWidth(), color = C.Blue)
+            }
+        }
     }
 }
 
@@ -203,7 +225,8 @@ private fun KeyCard(ai: Ai, title: String, help: String) {
         testing = true; note = "Checking..."
         scope.launch {
             val e = withContext(Dispatchers.IO) { runCatching { Taste.client.test(ai, k) }.exceptionOrNull() }
-            note = when (e) { null -> "The key works."; is java.net.UnknownHostException -> "Saved, but there is no internet to check it."; else -> e.message }
+            if (e != null) com.byso.musicproducer.diag.Diag.problem("${ai.company} key", e)
+            note = when (e) { null -> "The key works."; is java.net.UnknownHostException -> "Saved, but there is no internet to check it."; else -> com.byso.musicproducer.taste.Problem.of(e).let { it.what + " " + it.fix } }
             testing = false
         }
     }

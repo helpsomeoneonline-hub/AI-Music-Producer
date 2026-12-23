@@ -18,6 +18,9 @@ enum class Ai(
         (audioSec * audioPerSec + textTokens) * inPrice / 1e6 + outTokens * outPrice / 1e6
 }
 
+/** A failure whose cause and fix are known. [detail] is the raw reply, for the report. */
+class AiProblem(message: String, val why: String, val fix: String, val detail: String = "") : IOException(message)
+
 class AiAnswer(val json: JSONObject, val outTokens: Int)
 
 /** Talks to OpenAI or Google directly with the owner's own key. */
@@ -68,13 +71,13 @@ class AiClient(private val http: (method: String, url: String, headers: Map<Stri
         val (code, text) = http("POST", "https://api.openai.com/v1/responses", mapOf("Authorization" to "Bearer $key"), body.toString())
         if (code !in 200..299) throw problem(ai, code, text)
         val r = JSONObject(text)
-        if (r.optString("status") == "incomplete") throw IOException("${ai.label} hit the cost limit before finishing. Please try again.")
+        if (r.optString("status") == "incomplete") throw cut(ai)
         val sb = StringBuilder()
         val out = r.getJSONArray("output")
         for (i in 0 until out.length()) {
             val c = out.getJSONObject(i).takeIf { it.optString("type") == "message" }?.optJSONArray("content") ?: continue
             for (k in 0 until c.length()) c.getJSONObject(k).let {
-                if (it.optString("type") == "refusal") throw IOException("${ai.label} would not answer about this song.")
+                if (it.optString("type") == "refusal") throw refused(ai)
                 if (it.optString("type") == "output_text") sb.append(it.getString("text"))
             }
         }
@@ -93,9 +96,9 @@ class AiClient(private val http: (method: String, url: String, headers: Map<Stri
         val (code, text) = http("POST", "https://generativelanguage.googleapis.com/v1beta/models/${ai.model}:generateContent", mapOf("x-goog-api-key" to key), body.toString())
         if (code !in 200..299) throw problem(ai, code, text)
         val r = JSONObject(text)
-        val cand = r.optJSONArray("candidates")?.optJSONObject(0) ?: throw IOException("${ai.label} would not answer about this song.")
-        if (cand.optString("finishReason") == "MAX_TOKENS") throw IOException("${ai.label} hit the cost limit before finishing. Please try again.")
-        val p = cand.optJSONObject("content")?.optJSONArray("parts") ?: throw IOException("${ai.label} would not answer about this song.")
+        val cand = r.optJSONArray("candidates")?.optJSONObject(0) ?: throw refused(ai)
+        if (cand.optString("finishReason") == "MAX_TOKENS") throw cut(ai)
+        val p = cand.optJSONObject("content")?.optJSONArray("parts") ?: throw refused(ai)
         val sb = StringBuilder()
         for (i in 0 until p.length()) p.getJSONObject(i).let { if (!it.optBoolean("thought")) sb.append(it.optString("text")) }
         val u = r.optJSONObject("usageMetadata")
@@ -104,21 +107,26 @@ class AiClient(private val http: (method: String, url: String, headers: Map<Stri
 
     private fun parse(ai: Ai, text: String, out: Int): AiAnswer {
         val a = text.indexOf('{'); val b = text.lastIndexOf('}')
-        if (a < 0 || b < a) throw IOException("${ai.label} sent back an empty answer. Please try again.")
-        return AiAnswer(try { JSONObject(text.substring(a, b + 1)) } catch (e: org.json.JSONException) { throw IOException("${ai.label} sent back a garbled answer. Please try again.") }, out)
+        if (a < 0 || b < a) throw AiProblem("${ai.label} sent back an empty answer.", "The AI did not follow the format the app asked for.", "Tap Ask again. If it repeats, send Claude the report.", text.take(400))
+        return AiAnswer(try { JSONObject(text.substring(a, b + 1)) } catch (e: org.json.JSONException) { throw AiProblem("${ai.label} sent back a garbled answer.", "The AI did not follow the format the app asked for.", "Tap Ask again. If it repeats, send Claude the report.", text.take(400)) }, out)
     }
 
-    private fun problem(ai: Ai, code: Int, text: String): IOException {
-        val err = runCatching { JSONObject(text).getJSONObject("error") }.getOrNull()
-        val msg = err?.optString("message").orEmpty()
+    private fun problem(ai: Ai, code: Int, text: String): AiProblem {
+        val msg = runCatching { JSONObject(text).getJSONObject("error").optString("message") }.getOrNull().orEmpty()
         val low = text.lowercase()
-        return IOException(when {
-            code == 401 || "api_key_invalid" in low || "api key not valid" in low -> "${ai.company} did not accept the key. Check it in Settings."
-            "insufficient_quota" in low || code == 402 || "billing" in low -> "Your ${ai.company} account has no credit or billing is off. Add credit on their website, then try again."
-            code == 429 -> "${ai.company} says too many requests, or you've reached your limit. Wait a minute and try again."
-            code == 403 || code == 404 -> "Your ${ai.company} key can't use ${ai.label} yet. ${msg.take(160)}"
-            code >= 500 -> "${ai.company} is having trouble right now. Try again shortly."
-            else -> "${ai.company} said: ${msg.take(200).ifBlank { "error $code" }}"
-        })
+        val raw = "HTTP $code from ${ai.company}: ${text.take(600)}"
+        fun p(what: String, why: String, fix: String) = AiProblem(what, why, fix, raw)
+        val other = Ai.entries.first { it != ai }.label
+        return when {
+            code == 401 || "api_key_invalid" in low || "api key not valid" in low -> p("${ai.company} did not accept the key. Check it in Settings.", "The key is wrong, incomplete, or was deleted on ${ai.company}'s website.", "Copy the key again from ${ai.company}'s website, paste it in Settings and tap Save.")
+            "insufficient_quota" in low || code == 402 || "billing" in low -> p("Your ${ai.company} account has no credit or billing is off.", "The key is fine, but the account can't pay for the request.", "Add credit or turn on billing on ${ai.company}'s website, then try again.")
+            code == 429 -> p("${ai.company} says too many requests, or you've reached your limit.", "Requests came too fast, or your account hit its spending or usage limit.", "Wait a minute and try again. If it repeats, check your limits on ${ai.company}'s website, or switch to $other.")
+            code == 403 || code == 404 -> p("Your ${ai.company} key can't use ${ai.label} yet.", "The account has no access to this AI, or ${ai.company} has renamed or retired it.", "Switch to $other for now, and send Claude the report.")
+            "audio_too_large" in low || code == 413 -> p("The song was too big to send.", "${ai.company} limits how much audio fits in one question.", "Try a shorter song, and send Claude the report.")
+            code >= 500 -> p("${ai.company} is having trouble right now.", "The fault is on ${ai.company}'s side, not in the app.", "Try again shortly, or switch to $other.")
+            else -> p("${ai.company} refused the request (error $code).", msg.take(250).ifBlank { "No reason was given." }, "Tap Copy report in Diagnostics and send it to Claude. This most likely needs a code fix.")
+        }
     }
+    private fun cut(ai: Ai) = AiProblem("${ai.label} ran out of room before finishing.", "It hit the app's cost limit for one answer.", "Tap Ask again. If it repeats, switch AI.")
+    private fun refused(ai: Ai) = AiProblem("${ai.label} would not answer about this song.", "The AI's safety or copyright filter stopped it.", "Try again, or switch to ${Ai.entries.first { it != ai }.label}.")
 }

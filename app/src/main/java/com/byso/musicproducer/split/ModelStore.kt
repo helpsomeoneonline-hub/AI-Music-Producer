@@ -16,6 +16,17 @@ object ModelStore {
     fun file(ctx: Context) = File(ctx.noBackupFilesDir, "htdemucs_6s_s39.onnx")
     fun ready(ctx: Context) = file(ctx).exists()
 
+    fun verify(ctx: Context) = sha(file(ctx)) == SHA256
+
+    private fun sha(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { i ->
+            val b = ByteArray(1 shl 16)
+            while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
     fun download(ctx: Context, cancelled: () -> Boolean, onProgress: (Float) -> Unit) {
         val dest = file(ctx)
         if (dest.exists()) return
@@ -44,12 +55,7 @@ object ModelStore {
             }
             if (total > 0 && done < total) throw IOException("The download was cut off. Tap again to carry on.")
         } finally { c.disconnect() }
-        val md = MessageDigest.getInstance("SHA-256")
-        part.inputStream().use { i ->
-            val b = ByteArray(1 shl 16)
-            while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) }
-        }
-        if (md.digest().joinToString("") { "%02x".format(it) } != SHA256) {
+        if (sha(part) != SHA256) {
             part.delete(); throw IOException("Download was damaged. Please try again.")
         }
         if (!part.renameTo(dest)) throw IOException("Could not save the AI model")

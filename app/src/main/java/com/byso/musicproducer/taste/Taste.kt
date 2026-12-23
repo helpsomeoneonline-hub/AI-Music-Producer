@@ -6,6 +6,7 @@ import android.util.Base64
 import com.byso.musicproducer.audio.Encoder
 import com.byso.musicproducer.data.Library
 import com.byso.musicproducer.data.Song
+import com.byso.musicproducer.diag.Diag
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +29,12 @@ data class Profile(
     val headline: String, val loves: List<Trait>, val avoids: List<Trait>, val instant: String, val next: String,
     val confidence: String, val ai: String, val cost: Double, val liked: Int, val disliked: Int,
 )
+/** What to show on screen when something fails: what happened and what to do. */
+data class Problem(val what: String, val fix: String) {
+    companion object {
+        fun of(e: Throwable): Problem { val (why, fix) = Diag.explain("", e); return Problem(if (e is AiProblem || e.javaClass == java.io.IOException::class.java) e.message ?: why else why, fix) }
+    }
+}
 data class Busy(val songId: String?, val step: String)
 
 /** Works out why the owner likes songs: measures on the phone, then asks the chosen AI. */
@@ -41,21 +48,26 @@ object Taste {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private val busyFlow = MutableStateFlow<Busy?>(null)
-    private val errFlow = MutableStateFlow<String?>(null)
-    private val whyFlow = MutableStateFlow<Map<String, Why>>(emptyMap())
-    private val profFlow = MutableStateFlow<Profile?>(null)
+    private val errFlow = MutableStateFlow<Problem?>(null)
+    private val whyFlow = MutableStateFlow<Map<String, Map<Ai, Why>>>(emptyMap())
+    private val profFlow = MutableStateFlow<Map<Ai, Profile>>(emptyMap())
+    private val aiFlow = MutableStateFlow(Ai.ASTRA)
+    /** The AI in use everywhere. Each keeps its own answers, so flipping it compares them. */
+    val ai: StateFlow<Ai> = aiFlow
     val busy: StateFlow<Busy?> = busyFlow
-    val error: StateFlow<String?> = errFlow
-    val whys: StateFlow<Map<String, Why>> = whyFlow
-    val profile: StateFlow<Profile?> = profFlow
+    val error: StateFlow<Problem?> = errFlow
+    val whys: StateFlow<Map<String, Map<Ai, Why>>> = whyFlow
+    val profiles: StateFlow<Map<Ai, Profile>> = profFlow
 
-    private fun whyFile(id: String) = File(Library.dir(id), "why.json")
-    private val profFile get() = File(app.filesDir, "taste.json")
+    private fun whyFile(id: String, ai: Ai) = File(Library.dir(id), "why-${ai.name}.json")
+    private fun profFile(ai: Ai) = File(app.filesDir, "taste-${ai.name}.json")
+    fun choose(a: Ai) { Keys.choose(app, a); aiFlow.value = a }
 
     fun init(ctx: Context) {
         app = ctx.applicationContext
-        whyFlow.value = Library.songs.value.mapNotNull { s -> runCatching { s.id to readWhy(JSONObject(whyFile(s.id).readText())) }.getOrNull() }.toMap()
-        profFlow.value = runCatching { readProfile(JSONObject(profFile.readText())) }.getOrNull()
+        aiFlow.value = Keys.chosen(app)
+        whyFlow.value = Library.songs.value.associate { s -> s.id to Ai.entries.mapNotNull { a -> runCatching { a to readWhy(JSONObject(whyFile(s.id, a).readText())) }.getOrNull() }.toMap() }
+        profFlow.value = Ai.entries.mapNotNull { a -> runCatching { a to readProfile(JSONObject(profFile(a).readText())) }.getOrNull() }.toMap()
     }
 
     fun clearError() { errFlow.value = null }
@@ -72,10 +84,10 @@ object Taste {
         errFlow.value = null; busyFlow.value = Busy(songId, "Getting ready")
         job = scope.launch {
             try { block() } catch (_: java.util.concurrent.CancellationException) {
-            } catch (e: java.net.UnknownHostException) { errFlow.value = "No internet connection."
-            } catch (e: java.net.SocketTimeoutException) { errFlow.value = "The AI took too long to answer. Please try again."
-            } catch (e: OutOfMemoryError) { errFlow.value = "Your phone ran out of memory. Close other apps and try again."
-            } catch (e: Exception) { errFlow.value = e.message ?: "Something went wrong (${e.javaClass.simpleName})"
+            } catch (e: Throwable) {
+                if (e is Error && e !is OutOfMemoryError) throw e
+                Diag.problem(if (songId == null) "My Taste" else "Why I like it", e)
+                errFlow.value = Problem.of(e)
             } finally { busyFlow.value = null }
         }
     }
@@ -83,8 +95,8 @@ object Taste {
 
     fun analyze(songId: String) = work(songId) {
         val song = Library.song(songId) ?: return@work
-        val ai = Keys.chosen(app)
-        val key = Keys.get(app, ai) ?: throw java.io.IOException("Add your ${ai.company} key in Settings first.")
+        val ai = aiFlow.value
+        val key = Keys.get(app, ai) ?: throw AiProblem("There is no working ${ai.company} key.", "The key was never added, or the phone can't unlock it any more.", "Paste your ${ai.company} key in Settings and tap Save.")
         step(songId, "Measuring the song")
         val wav = Library.decoded(songId) { !isActive }
         val facts = Measure.song(wav, Library.stemsDir(songId), song.hits) { !isActive }
@@ -95,18 +107,19 @@ object Taste {
         try { sec = Encoder.toM4a(wav, m4a, MAX_AUDIO_SEC); b64 = Base64.encodeToString(m4a.readBytes(), Base64.NO_WRAP) } finally { m4a.delete() }
         if (!isActive) return@work
         step(songId, "${ai.label} is listening")
-        val prof = profFlow.value
+        val prof = profFlow.value[ai]
         val a = client.ask(ai, key, SYSTEM, songPrompt(song, facts, prof, sec), SONG_SCHEMA, b64)
         val j = a.json.put("ai", ai.label).put("rating", song.rating).put("cost", ai.cost(sec, SONG_TEXT, a.outTokens))
         if (prof == null) j.put("taste_match_percent", JSONObject.NULL)
         val w = readWhy(j)
-        whyFile(songId).writeText(j.toString())
-        whyFlow.value += songId to w
+        whyFile(songId, ai).writeText(j.toString())
+        putWhy(songId, ai, w)
+        Diag.note("Why I like it", "${ai.label} answered, ${a.outTokens} tokens")
     }
 
     fun buildProfile() = work(null) {
-        val ai = Keys.chosen(app)
-        val key = Keys.get(app, ai) ?: throw java.io.IOException("Add your ${ai.company} key in Settings first.")
+        val ai = aiFlow.value
+        val key = Keys.get(app, ai) ?: throw AiProblem("There is no working ${ai.company} key.", "The key was never added, or the phone can't unlock it any more.", "Paste your ${ai.company} key in Settings and tap Save.")
         val rated = Library.songs.value.filter { it.rating != 0 }.take(60)
         val list = JSONArray()
         rated.forEachIndexed { i, s ->
@@ -116,7 +129,7 @@ object Taste {
             val f = Measure.song(Library.decoded(s.id) { !isActive }, Library.stemsDir(s.id), s.hits) { !isActive }
             f.remove("energy_shape_0_to_10")
             val o = JSONObject().put("title", s.title).put("artist", s.artist).put("listener", if (s.rating > 0) "LIKES" else "DOES NOT LIKE").put("measured", f)
-            whyFlow.value[s.id]?.takeIf { it.rating == s.rating }?.let { w ->
+            whyFlow.value[s.id]?.get(ai)?.takeIf { it.rating == s.rating }?.let { w ->
                 o.put("heard_by_ai", JSONObject().put("summary", w.headline).put("reasons", JSONArray(w.reasons.map {
                     JSONObject().put("reason", it.title + ": " + it.text).put("listener_said", when (it.mark) { 1 -> "RIGHT"; -1 -> "WRONG"; else -> "not marked" })
                 })))
@@ -129,14 +142,16 @@ object Taste {
         val liked = rated.count { it.rating > 0 }
         val j = a.json.put("ai", ai.label).put("cost", ai.cost(0.0, text.length / 3, a.outTokens)).put("liked", liked).put("disliked", rated.size - liked)
         val p = readProfile(j)
-        profFile.writeText(j.toString()); profFlow.value = p
+        profFile(ai).writeText(j.toString()); profFlow.value += ai to p
     }
 
-    fun mark(songId: String, index: Int, mark: Int) {
-        val f = whyFile(songId)
+    private fun putWhy(id: String, ai: Ai, w: Why) { whyFlow.value += id to (whyFlow.value[id].orEmpty() + (ai to w)) }
+
+    fun mark(songId: String, ai: Ai, index: Int, mark: Int) {
+        val f = whyFile(songId, ai)
         val j = JSONObject(f.readText())
         j.getJSONArray("reasons").getJSONObject(index).put("mark", mark)
-        f.writeText(j.toString()); whyFlow.value += songId to readWhy(j)
+        f.writeText(j.toString()); putWhy(songId, ai, readWhy(j))
     }
 
     fun forget(songId: String) { whyFlow.value -= songId }

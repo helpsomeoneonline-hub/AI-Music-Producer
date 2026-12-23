@@ -101,6 +101,7 @@ class FlowTest {
         val whyText = org.json.JSONObject("""{"headline":"The deep drum lands before anything else, and the bass never lets go.","instant_hook_at_seconds":0,"instant_hook":"A heavy, round drum hits on the very first beat with nothing in front of it.","reasons":[{"title":"The drum hits you first","explanation":"There is no slow build. The low drum is there from the first moment.","at_seconds":0},{"title":"One bass note that stays","explanation":"The bass holds under everything, so the song feels steady.","at_seconds":4},{"title":"Plenty of space","explanation":"Only three sounds are playing, so each one stands out.","at_seconds":-1}],"recipe":["Drum on the first beat","Long, steady bass note","Few sounds at once","About 120 beats a minute"],"taste_match_percent":0,"confidence":"low"}""").toString()
         val tasteText = org.json.JSONObject("""{"headline":"You like songs that hit straight away and keep a heavy, steady bottom end.","loves":[{"title":"No waiting","explanation":"All 3 liked songs are at full energy within a second."},{"title":"Deep, held bass","explanation":"The bass stays under the whole song in all 3."}],"avoids":[],"why_so_instantly":"The drum and bass land together in the first second, so there is nothing to wait for.","try_next":"Add a song you like that starts slowly. It will show if the fast start really matters to you.","confidence":"low"}""").toString()
         com.byso.musicproducer.taste.Taste.client = com.byso.musicproducer.taste.AiClient { m, _, h, b ->
+            if (h.containsKey("x-goog-api-key")) return@AiClient 429 to """{"error":{"message":"Quota exceeded for sk-leak-12345"}}"""
             assertEquals("Bearer sk-test-key", h["Authorization"])
             if (m == "GET") 200 to "{}" else {
                 val c = org.json.JSONObject(b!!).getJSONArray("input").getJSONObject(1).getJSONArray("content")
@@ -143,7 +144,25 @@ class FlowTest {
         rule.waitUntil(5000) { rule.onAllNodesWithText("The recipe").fetchSemanticsNodes().isNotEmpty() }
         scrollTo("Why I like it"); shot("11-why")
         rule.onAllNodesWithText("Right").onFirst().performClick()
-        rule.waitUntil(5000) { com.byso.musicproducer.taste.Taste.whys.value[id]!!.reasons[0].mark == 1 }
+        rule.waitUntil(5000) { com.byso.musicproducer.taste.Taste.whys.value[id]!![com.byso.musicproducer.taste.Ai.ASTRA]!!.reasons[0].mark == 1 }
+        // Switch AI: Astra's answer hides, Gemini fails, and the failure is explained in Diagnostics.
+        com.byso.musicproducer.taste.Keys.save(ctx, com.byso.musicproducer.taste.Ai.GEMINI, "g-test")
+        rule.onNodeWithText("Gemini 4 Argon").performClick()
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Tell me why").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Tell me why").performClick(); rule.onNodeWithText("Send").performClick()
+        rule.waitUntil(60_000) { com.byso.musicproducer.taste.Taste.error.value != null }
+        shot("13-switched")
+        com.byso.musicproducer.taste.Taste.clearError()
+        rule.onNodeWithText("Astra 6.3").performClick()
+        rule.waitUntil(5000) { rule.onAllNodesWithText("The recipe").fetchSemanticsNodes().isNotEmpty() }
+        val pr = com.byso.musicproducer.diag.Diag.entries.value.first { it.isProblem }
+        assertTrue(pr.toString(), "too many requests" in pr.what && pr.fix.isNotBlank())
+        com.byso.musicproducer.diag.Diag.runChecks()
+        val cs = com.byso.musicproducer.diag.Diag.checks.value; println("emulator facts checks $cs")
+        assertEquals(10, cs.size)
+        assertTrue(cs.first { it.name == "Splitting AI model" }.state == com.byso.musicproducer.diag.State.OK)
+        val rep = com.byso.musicproducer.diag.Diag.report()
+        assertTrue(rep, "sk-" !in rep && "g-test" !in rep && "Quota exceeded" in rep)
         // Three liked songs unlock the taste profile.
         repeat(2) { val s = Library.add(Uri.fromFile(Library.original(id))); Library.update(s.id) { x -> x.copy(rating = 1) } }
         inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
@@ -153,6 +172,10 @@ class FlowTest {
         rule.waitUntil(120_000) { com.byso.musicproducer.taste.Taste.busy.value == null }
         assertNull(com.byso.musicproducer.taste.Taste.error.value)
         shot("12-taste")
+        rule.onNodeWithText("Settings").performClick()
+        scrollTo("Open diagnostics"); rule.onNodeWithText("Open diagnostics").performClick()
+        shot("14-diagnostics")
+        scrollTo("Technical details"); shot("15-problem")
         rule.onNodeWithText("My Songs").performClick()
         rule.onAllNodesWithText("Open").onFirst().performClick()
         rule.waitUntil(20_000) { rule.onAllNodesWithText("Back").fetchSemanticsNodes().isNotEmpty() }
