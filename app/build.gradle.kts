@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,7 +11,7 @@ val runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 /** Repo secret to build value. Scrambled only so it isn't plain text in the APK; that is not real protection. */
 fun builtInKey(name: String): String {
     val k = (System.getenv(name) ?: "").trim().toByteArray()
-    return java.util.Base64.getEncoder().encodeToString(ByteArray(k.size) { (k[it].toInt() xor (0x5A + it % 31)).toByte() })
+    return Base64.getEncoder().encodeToString(ByteArray(k.size) { (k[it].toInt() xor (0x5A + it % 31)).toByte() })
 }
 
 android {
