@@ -185,7 +185,7 @@ object Diag {
     private fun memory(): Pair<Long, Long> = ActivityManager.MemoryInfo().let { app.getSystemService(ActivityManager::class.java).getMemoryInfo(it); it.availMem / 1_000_000 to it.totalMem / 1_000_000 }
 
     /** Removes anything shaped like a key. */
-    fun clean(s: String) = s.replace(Regex("""sk-[A-Za-z0-9_\-*]{4,}"""), "[key]").replace(Regex("""\b(AIza|AQ\.)[A-Za-z0-9_\-]{6,}"""), "[key]").replace(Regex("""(?i)bearer\s+\S+"""), "Bearer [key]")
+    fun clean(s: String) = Ai.entries.mapNotNull { Keys.builtIn(it) }.fold(s) { a, k -> a.replace(k, "[key]") }.replace(Regex("""sk-[A-Za-z0-9_\-*]{4,}"""), "[key]").replace(Regex("""\b(AIza|AQ\.)[A-Za-z0-9_\-]{6,}"""), "[key]").replace(Regex("""(?i)bearer\s+\S+"""), "Bearer [key]")
 
     @Synchronized private fun add(e: Entry) {
         val l = (listOf(e) + flow.value).sortedByDescending { it.time }.take(KEEP)

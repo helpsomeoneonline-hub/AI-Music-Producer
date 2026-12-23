@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.byso.musicproducer.BuildConfig
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -24,7 +25,13 @@ object Keys {
         }.generateKey()
     }
 
-    fun has(c: Context, ai: Ai) = prefs(c).contains(ai.name)
+    /** Key built in from the repo's secrets, or null. One typed in Settings wins over it. */
+    fun builtIn(ai: Ai): String? {
+        val b = Base64.decode(when (ai) { Ai.ASTRA -> BuildConfig.KEY_ASTRA; Ai.GEMINI -> BuildConfig.KEY_GEMINI }, Base64.NO_WRAP)
+        return String(ByteArray(b.size) { (b[it].toInt() xor (0x5A + it % 31)).toByte() }).ifBlank { null }
+    }
+    fun typed(c: Context, ai: Ai) = prefs(c).contains(ai.name)
+    fun has(c: Context, ai: Ai) = typed(c, ai) || builtIn(ai) != null
     fun remove(c: Context, ai: Ai) = prefs(c).edit().remove(ai.name).apply()
 
     fun save(c: Context, ai: Ai, key: String) {
@@ -38,7 +45,7 @@ object Keys {
             val x = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, b, 0, 12)) }
             String(x.doFinal(b, 12, b.size - 12))
         }.getOrNull()
-    }
+    } ?: builtIn(ai)
 
     fun chosen(c: Context): Ai = prefs(c).getString("ai", null)?.let { n -> Ai.entries.firstOrNull { it.name == n } } ?: Ai.ASTRA
     fun choose(c: Context, ai: Ai) = prefs(c).edit().putString("ai", ai.name).apply()

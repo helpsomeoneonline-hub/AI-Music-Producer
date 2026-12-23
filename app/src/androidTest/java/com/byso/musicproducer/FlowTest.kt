@@ -151,7 +151,11 @@ class FlowTest {
         rule.onAllNodesWithText("Right").onFirst().performClick()
         rule.waitUntil(5000) { com.byso.musicproducer.taste.Taste.whys.value[id]!![com.byso.musicproducer.taste.Ai.ASTRA]!!.reasons[0].mark == 1 }
         // Switch AI: Astra's answer hides, Gemini fails, and the failure is explained in Diagnostics.
-        com.byso.musicproducer.taste.Keys.save(ctx, com.byso.musicproducer.taste.Ai.GEMINI, "g-test")
+        val gem = com.byso.musicproducer.taste.Ai.GEMINI
+        assertEquals("ci-built-in-key", com.byso.musicproducer.taste.Keys.get(ctx, gem)) // from the build
+        assertEquals("a [key] b", com.byso.musicproducer.diag.Diag.clean("a ci-built-in-key b"))
+        com.byso.musicproducer.taste.Keys.save(ctx, gem, "g-test")
+        assertEquals("g-test", com.byso.musicproducer.taste.Keys.get(ctx, gem)) // typed one wins
         rule.onNodeWithText("Gemini 4 Argon").performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithText("Tell me why").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Tell me why").performClick(); rule.onNodeWithText("Send").performClick()

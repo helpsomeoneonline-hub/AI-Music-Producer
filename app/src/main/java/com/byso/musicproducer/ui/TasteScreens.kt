@@ -218,6 +218,7 @@ private fun KeyCard(ai: Ai, title: String, help: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var has by remember { mutableStateOf(Keys.has(ctx, ai)) }
+    var typed by remember { mutableStateOf(Keys.typed(ctx, ai)) }
     var text by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
@@ -231,7 +232,7 @@ private fun KeyCard(ai: Ai, title: String, help: String) {
         }
     }
     Card3D {
-        Head(title + if (has) "  ✓ saved" else "")
+        Head(title + if (typed) "  ✓ saved" else if (has) "  ✓ built in" else "")
         Small(help)
         OutlinedTextField(
             text, { text = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(),
@@ -240,10 +241,10 @@ private fun KeyCard(ai: Ai, title: String, help: String) {
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = C.Bg, unfocusedContainerColor = C.Bg, focusedBorderColor = C.Blue, unfocusedBorderColor = C.TrayTop, focusedTextColor = C.Ink, unfocusedTextColor = C.Ink),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn3D("Save", { val k = text.trim(); Keys.save(ctx, ai, k); has = true; text = ""; test(k) }, Modifier.weight(1f), color = C.Green, enabled = text.isNotBlank() && !testing)
+            Btn3D("Save", { val k = text.trim(); Keys.save(ctx, ai, k); has = true; typed = true; text = ""; test(k) }, Modifier.weight(1f), color = C.Green, enabled = text.isNotBlank() && !testing)
             if (has) {
                 Btn3D("Test", { Keys.get(ctx, ai)?.let { test(it) } ?: run { note = "This key can't be read any more. Paste it again." } }, color = C.Blue, enabled = !testing)
-                Btn3D("Remove", { Keys.remove(ctx, ai); has = false; note = null }, color = C.Muted, enabled = !testing)
+                if (typed) Btn3D("Remove", { Keys.remove(ctx, ai); typed = false; has = Keys.has(ctx, ai); note = null }, color = C.Muted, enabled = !testing)
             }
         }
         note?.let { Text(it, color = if (it == "The key works.") C.Green else C.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold) }

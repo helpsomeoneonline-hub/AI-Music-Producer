@@ -6,6 +6,12 @@ plugins {
 
 val runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
+/** Repo secret to build value. Scrambled only so it isn't plain text in the APK; that is not real protection. */
+fun builtInKey(name: String): String {
+    val k = (System.getenv(name) ?: "").trim().toByteArray()
+    return java.util.Base64.getEncoder().encodeToString(ByteArray(k.size) { (k[it].toInt() xor (0x5A + it % 31)).toByte() })
+}
+
 android {
     namespace = "com.byso.musicproducer"
     compileSdk = 35
@@ -16,6 +22,8 @@ android {
         targetSdk = 35
         versionCode = runNumber
         versionName = "0.2.$runNumber"
+        buildConfigField("String", "KEY_ASTRA", "\"${builtInKey("OPENAI_API_KEY")}\"")
+        buildConfigField("String", "KEY_GEMINI", "\"${builtInKey("GEMINI_API_KEY")}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -48,7 +56,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     lint { checkReleaseBuilds = false; abortOnError = false }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
     testOptions.unitTests.all {

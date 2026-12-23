@@ -13,3 +13,6 @@ Splitting uses Demucs `htdemucs_6s` (MIT, Meta) in ONNX form (phone build by Aud
 ## Build
 Every push to `main` tests the app on an Android emulator. With the `SIGNING_BUNDLE` secret set, it also
 publishes a signed APK under Releases. `signing/cert-sha256.txt` is the expected signing certificate.
+
+## API keys
+Optional secrets `OPENAI_API_KEY` and `GEMINI_API_KEY` are built into the APK. Anyone who has that APK can extract them, so do not share it.
