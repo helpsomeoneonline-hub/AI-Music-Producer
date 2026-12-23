@@ -233,7 +233,7 @@ fun rememberSplitStarter(songId: String): (Int) -> Unit {
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false }, title = { Text("Download the AI model?") },
-        text = { Text("Splitting needs a one-time 136 MB download. After that it works offline. Use Wi-Fi if you can.") },
+        text = { Text("Splitting needs a one-time 57 MB download. After that it works offline. Use Wi-Fi if you can.") },
         confirmButton = { TextButton({ confirm = false; go() }) { Text("Download") } },
         dismissButton = { TextButton({ confirm = false }) { Text("Not now") } },
     )

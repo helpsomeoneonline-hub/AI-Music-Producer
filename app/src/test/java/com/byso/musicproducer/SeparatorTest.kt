@@ -8,6 +8,7 @@ import com.byso.musicproducer.split.OnnxStemModel
 import com.byso.musicproducer.split.Separator
 import com.byso.musicproducer.split.Stem
 import com.byso.musicproducer.split.StemModel
+import com.byso.musicproducer.split.Stft
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -77,6 +78,23 @@ class SeparatorTest {
         }
     }
 
+    @Test fun spectrumRoundTripGivesTheSoundBack() {
+        val n = 171_990
+        val rnd = Random(3)
+        // No content at the very top frequency, which Demucs drops by design.
+        val x = FloatArray(n * 2) { i -> (0.4 * sin((i % n) * 0.07) + 0.2 * sin((i % n) * (if (i < n) 0.31 else 1.1))).toFloat() }
+        val st = Stft(n)
+        val spec = FloatArray(2 * Stft.BINS * st.frames * 2)
+        st.forward(x, spec)
+        val planes = FloatArray(spec.size)
+        val p = Stft.BINS * st.frames
+        for (c in 0..1) for (i in 0 until p) { planes[c * 2 * p + i] = spec[(c * p + i) * 2]; planes[(c * 2 + 1) * p + i] = spec[(c * p + i) * 2 + 1] }
+        val y = FloatArray(n * 2)
+        st.inverseAdd(planes, 0, y, 0)
+        // The outer frames are dropped by design too, so check away from the ends.
+        for (c in 0..1) for (k in 0 until 2000) { val i = c * n + 4096 + rnd.nextInt(n - 8192); assertEquals("ch $c at $i", x[i], y[i], 0.002f) }
+    }
+
     /** The real AI model on a made-up song: drums + bass line + chords. Needs MODEL_FILE. */
     @Test fun realModelSplitsASong() {
         val path = System.getenv("MODEL_FILE")
@@ -114,7 +132,7 @@ class SeparatorTest {
         var err = 0.0; var pow = 0.0
         for (i in m.indices) { val s = stems.values.sumOf { it[i].toInt() }; err += (s - m[i]).toDouble().let { it * it }; pow += m[i].toDouble() * m[i] }
         println("rebuild error ${sqrt(err / pow)}")
-        assertTrue("rebuild error", sqrt(err / pow) < 0.35)
+        assertTrue("rebuild error", sqrt(err / pow) < 0.1)
         // And land in the right place.
         fun corr(a: ShortArray, f: (Int) -> Double): Double {
             var xy = 0.0; var xx = 0.0; var yy = 0.0
@@ -123,6 +141,6 @@ class SeparatorTest {
         }
         val d = corr(stems[Stem.DRUMS]!!, drums); val b = corr(stems[Stem.BASS]!!, bass)
         println("drums match $d, bass match $b")
-        assertTrue("drums $d", d > 0.7); assertTrue("bass $b", b > 0.7)
+        assertTrue("drums $d", d > 0.85); assertTrue("bass $b", b > 0.85)
     }
 }

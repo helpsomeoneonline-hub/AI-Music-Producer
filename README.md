@@ -7,7 +7,7 @@ and saves favourite parts as inspiration for new songs.
 - Step 2: Why I Like It
 - Step 3: Make a Song
 
-Splitting uses Demucs `htdemucs_6s` (MIT, Meta) in ONNX form, downloaded once and checked by SHA-256.
+Splitting uses Demucs `htdemucs_6s` (MIT, Meta) in ONNX form (phone build by AudioWeb, Andremi/audioweb-models), downloaded once and checked by SHA-256.
 
 ## Build
 Every push to `main` tests the app on an Android emulator. With the `SIGNING_BUNDLE` secret set, it also

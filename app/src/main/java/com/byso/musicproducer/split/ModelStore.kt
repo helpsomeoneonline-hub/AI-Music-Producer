@@ -7,13 +7,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/** Downloads the splitting model once (about 136 MB) and checks it is the exact file expected. */
+/** Downloads the splitting model once (about 57 MB) and checks it is the exact file expected. */
 object ModelStore {
     const val URL_ =
-        "https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/49df9b6989cf2150840ea65b0bef77a2e471b678/htdemucs_6s_fp16weights.onnx"
-    const val SHA256 = "7ce55792e2231c93fbf92de95f5fd5b3a5e6c89f7db690dfd693e8f1dce56869"
+        "https://huggingface.co/Andremi/audioweb-models/resolve/953d0a9e46fd364860c9413ee4c7a9aa4fbcae4b/demucs_htdemucs_6s_s39_fp16w_ca.onnx"
+    const val SHA256 = "761501fb6448709414eb4ce13d67dbd2866de165c94770c7d893d63b9ba0c2d1"
 
-    fun file(ctx: Context) = File(ctx.noBackupFilesDir, "htdemucs_6s.onnx")
+    fun file(ctx: Context) = File(ctx.noBackupFilesDir, "htdemucs_6s_s39.onnx")
     fun ready(ctx: Context) = file(ctx).exists()
 
     fun download(ctx: Context, cancelled: () -> Boolean, onProgress: (Float) -> Unit) {
