@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.byso.musicproducer.audio.RATE
 import com.byso.musicproducer.audio.WavWriter
@@ -40,6 +42,9 @@ class FlowTest {
         }
     }
     private fun scrollTo(t: String) = rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText(t))
+
+    /** Lifts the target clear of the bottom bar. */
+    private fun swipe() = rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performTouchInput { swipeUp(centerY, centerY / 2) }
 
     @Test fun wholeJourney() {
         val ctx = inst.targetContext
@@ -173,9 +178,9 @@ class FlowTest {
         assertNull(com.byso.musicproducer.taste.Taste.error.value)
         shot("12-taste")
         rule.onNodeWithText("Settings").performClick()
-        scrollTo("Open diagnostics"); rule.onNodeWithText("Open diagnostics").performClick()
+        scrollTo("Open diagnostics"); swipe(); rule.onNodeWithText("Open diagnostics").performClick()
         shot("14-diagnostics")
-        scrollTo("Technical details"); shot("15-problem")
+        scrollTo("Technical details"); swipe(); shot("15-problem")
         rule.onNodeWithText("My Songs").performClick()
         rule.onAllNodesWithText("Open").onFirst().performClick()
         rule.waitUntil(20_000) { rule.onAllNodesWithText("Back").fetchSemanticsNodes().isNotEmpty() }

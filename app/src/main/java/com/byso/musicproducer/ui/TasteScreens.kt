@@ -98,7 +98,7 @@ fun WhyCard(song: Song, playAt: (Double) -> Unit) {
                     !Keys.has(ctx, ai) -> "Add your ${ai.company} key in Settings first."
                     song.rating == 0 -> "Say if you like it first, so the AI explains the right thing."
                     song.hits.isEmpty() -> "Tip: tap THIS PART HITS! while it plays. That tells the AI the most."
-                    else -> "Ready. ${song.hits.size} moments marked."
+                    else -> "Ready. ${count(song.hits.size, "moment")} marked."
                 })
                 Btn3D("Tell me why", { ask = true }, Modifier.fillMaxWidth(), height = 56.dp, fontSize = 18, enabled = b == null && Keys.has(ctx, ai))
             }
@@ -206,7 +206,7 @@ fun SettingsScreen(pad: PaddingValues, onDiag: () -> Unit) {
         item {
             Card3D {
                 Head("Diagnostics")
-                Small(if (problems == 0) "No problems recorded." else "$problems problems recorded, with the cause and fix for each.")
+                Small(if (problems == 0) "No problems recorded." else "${count(problems, "problem")} recorded, with the cause and fix for each.")
                 Btn3D("Open diagnostics", onDiag, Modifier.fillMaxWidth(), color = C.Blue)
             }
         }

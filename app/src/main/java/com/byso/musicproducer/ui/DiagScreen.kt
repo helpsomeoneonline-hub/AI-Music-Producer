@@ -77,7 +77,7 @@ fun DiagScreen(pad: PaddingValues, onBack: () -> Unit) {
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (problems.isEmpty()) "No problems recorded" else "${problems.size} problems recorded", Modifier.weight(1f), color = C.Ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Text(if (problems.isEmpty()) "No problems recorded" else "${count(problems.size, "problem")} recorded", Modifier.weight(1f), color = C.Ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                 if (entries.isNotEmpty()) Btn3D("Clear", { Diag.clear() }, color = C.Muted, height = 42.dp, fontSize = 13)
             }
         }

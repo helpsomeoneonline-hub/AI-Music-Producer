@@ -134,3 +134,5 @@ fun spoken(ms: Long): String {
 fun toast(ctx: android.content.Context, text: String) = androidx.core.content.ContextCompat.getMainExecutor(ctx).execute {
     android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_LONG).show()
 }
+
+fun count(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
