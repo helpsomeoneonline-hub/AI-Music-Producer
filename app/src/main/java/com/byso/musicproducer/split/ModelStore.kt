@@ -11,7 +11,7 @@ import java.security.MessageDigest
 object ModelStore {
     const val URL_ =
         "https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/49df9b6989cf2150840ea65b0bef77a2e471b678/htdemucs_6s_fp16weights.onnx"
-    const val SHA256 = "@@SHA@@"
+    const val SHA256 = "7ce55792e2231c93fbf92de95f5fd5b3a5e6c89f7db690dfd693e8f1dce56869"
 
     fun file(ctx: Context) = File(ctx.noBackupFilesDir, "htdemucs_6s.onnx")
     fun ready(ctx: Context) = file(ctx).exists()
