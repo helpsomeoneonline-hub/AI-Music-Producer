@@ -37,12 +37,13 @@ else:
     ins={i.name:i.shape for i in x.get_inputs()}
     L=[v[-1] for v in ins.values() if len(v)==3][0]
     full=song(343980); mix=full[:,:L]; z=spec(mix); print('spec',z.shape)
-    cac=np.stack([z.real,z.imag],1).reshape(1,4,*z.shape[1:]).astype('f')
-    feed={k:(mix[None] if len(v)==3 else cac.reshape(v)) for k,v in ins.items()}
+    cac=np.stack([z.real,z.imag],-1)[None].astype('f')
+    feed={k:(mix[None] if len(v)==3 else cac) for k,v in ins.items()}
     T=[]
     for _ in range(2): t=time.time(); r=x.run(None,feed); T.append(round(time.time()-t,1))
     m=hw(); print('OUT',[a.shape for a in r])
     f=[a for a in r if a.shape[-1]!=L][0]; tt=[a for a in r if a.shape[-1]==L][0]
     f=f.reshape(6,2,2,2048,-1); y=ispec(f[:,:,0]+1j*f[:,:,1],L)+tt.reshape(6,2,L)
     ref=np.load('ref.npy')[:,:,:L]
+    print('per stem ref rms',[round(float(np.sqrt((a**2).mean())),4) for a in ref],'got',[round(float(np.sqrt((a**2).mean())),4) for a in y],'corr',[round(float((a*b).sum()/np.sqrt((a*a).sum()*(b*b).sum())),3) for a,b in zip(ref,y)])
     print('SEG',sys.argv[2:],'load',round(lt,1),'mem',lm,'run',T,'mem',m,'max diff',abs(y-ref).max(),'rel',np.sqrt(((y-ref)**2).mean()/(ref**2).mean()),'sum-vs-mix',np.sqrt(((y.sum(0)-mix)**2).mean()/(mix**2).mean()),'ref sum',np.sqrt(((ref.sum(0)-mix)**2).mean()/(mix**2).mean()))

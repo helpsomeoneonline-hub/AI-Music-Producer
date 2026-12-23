@@ -13,4 +13,4 @@ jobs:
           curl -fsL -o full.onnx $H/StemSplitio/htdemucs-6s-onnx/resolve/49df9b6989cf2150840ea65b0bef77a2e471b678/htdemucs_6s_fp16weights.onnx
           for s in 78 39; do curl -fsL -o s$s.onnx $H/Andremi/audioweb-models/resolve/main/demucs_htdemucs_6s_s${s}_fp16w_ca.onnx || echo "DL FAIL $s"; ls -l s$s.onnx; sha256sum s$s.onnx; done
           python3 diag.py info; python3 diag.py ref
-          for s in 78 39; do for a in "1 1" "0 0"; do python3 diag.py cut $s $a 2>&1 | grep -v pci_bus; done; done
+          for s in 78 39; do for a in "0 0"; do python3 diag.py cut $s $a 2>&1 | grep -v pci_bus; done; done
