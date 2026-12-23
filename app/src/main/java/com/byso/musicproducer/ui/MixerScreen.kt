@@ -1,6 +1,5 @@
 package com.byso.musicproducer.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -207,7 +206,7 @@ fun MixerScreen(song: Song, job: Job?, pad: PaddingValues, onBack: () -> Unit) {
                         val at = p.positionMs
                         scope.launch {
                             val r = withContext(Dispatchers.IO) { runCatching { Library.saveClip(song, s, at, clipLen * 1000L) } }
-                            Toast.makeText(ctx, r.fold({ "${s.label} saved to Inspiration" }, { it.message ?: "Could not save" }), Toast.LENGTH_SHORT).show()
+                            toast(ctx, r.fold({ "${s.label} saved to Inspiration" }, { it.message ?: "Could not save" }))
                         }
                     },
                 )

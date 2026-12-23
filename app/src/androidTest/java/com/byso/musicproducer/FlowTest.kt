@@ -33,7 +33,10 @@ class FlowTest {
     private fun shot(name: String) {
         rule.waitForIdle(); Thread.sleep(600)
         val dir = File(inst.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        File(dir, "$name.png").outputStream().use { inst.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val b = inst.uiAutomation.takeScreenshot()
+        File(dir, "$name.jpg").outputStream().use {
+            Bitmap.createScaledBitmap(b.copy(Bitmap.Config.ARGB_8888, false), 480, 480 * b.height / b.width, true).compress(Bitmap.CompressFormat.JPEG, 80, it)
+        }
     }
     private fun scrollTo(t: String) = rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText(t))
 

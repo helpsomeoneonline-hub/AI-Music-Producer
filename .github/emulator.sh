@@ -8,4 +8,7 @@ adb shell am instrument -w com.byso.musicproducer.test/androidx.test.runner.Andr
 adb logcat -d | grep -E "emulator split|AndroidRuntime|onnxruntime|lowmemorykiller" | tail -60
 mkdir -p shots
 adb pull /sdcard/Android/data/com.byso.musicproducer/files/shots/. shots/
+set +x
+# Small screenshots go in the log, so they use no artifact storage.
+for f in shots/*.jpg; do echo "SHOT $(basename "$f") $(base64 -w0 "$f")"; done
 grep -q "^OK (" result.txt

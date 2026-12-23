@@ -129,3 +129,8 @@ fun spoken(ms: Long): String {
     val s = ms / 1000
     return if (s < 60) "$s sec" else if (s < 600) "${s / 60} min ${s % 60} sec" else "${(s + 30) / 60} min"
 }
+
+/** Shows a short message; always on the main thread, whoever calls it. */
+fun toast(ctx: android.content.Context, text: String) = androidx.core.content.ContextCompat.getMainExecutor(ctx).execute {
+    android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_LONG).show()
+}

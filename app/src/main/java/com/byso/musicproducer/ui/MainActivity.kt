@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -128,7 +127,7 @@ private fun SongsScreen(songs: List<Song>, pad: PaddingValues, onOpen: (String) 
         scope.launch {
             for (u in uris) {
                 val err = withContext(Dispatchers.IO) { runCatching { Library.add(u) }.exceptionOrNull() }
-                if (err != null) Toast.makeText(ctx, err.message ?: "That file could not be added", Toast.LENGTH_LONG).show()
+                if (err != null) toast(ctx, err.message ?: "That file could not be added")
                 adding--
             }
         }
@@ -202,7 +201,7 @@ private fun InspirationScreen(pad: PaddingValues) {
                     Btn3D("To Music folder", {
                         scope.launch {
                             val e = withContext(Dispatchers.IO) { runCatching { Library.exportToMusic(Library.clipFile(c.id), "${c.songTitle} ${c.stem.label} ${c.startMs / 1000}s") }.exceptionOrNull() }
-                            Toast.makeText(ctx, e?.message ?: "Saved in Music / AI Music Producer", Toast.LENGTH_LONG).show()
+                            toast(ctx, e?.message ?: "Saved in Music / AI Music Producer")
                         }
                     }, color = C.Blue, fontSize = 14)
                     Btn3D("Delete", { del = c }, color = C.Muted, fontSize = 14)
