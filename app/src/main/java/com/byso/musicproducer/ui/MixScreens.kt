@@ -55,7 +55,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -202,7 +201,8 @@ fun MixRoot(pad: PaddingValues) {
     val u = ui
     LaunchedEffect(u) {
         val p = u?.player ?: return@LaunchedEffect
-        while (true) withFrameNanos {
+        while (true) {
+            delay(if (p.playing) 33 else 100)
             u.playing = p.playing
             if (p.playing) {
                 u.frame = p.frame
