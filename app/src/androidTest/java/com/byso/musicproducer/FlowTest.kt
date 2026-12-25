@@ -118,7 +118,11 @@ class FlowTest {
         inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Voice, Song 2")).fetchSemanticsNodes().isNotEmpty() }
         Thread.sleep(3000); tap("Drums, Song 1"); shot("18-mixer")
-        tap("Play mix"); Thread.sleep(2500); tap("Pause mix"); shot("19-mixer-played")
+        tap("Play mix")
+        fun has(d: String) = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(d)).fetchSemanticsNodes().isNotEmpty()
+        rule.waitUntil(10_000) { has("Pause mix") }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("0:0", substring = true).fetchSemanticsNodes().none { n -> n.config[androidx.compose.ui.semantics.SemanticsProperties.Text].any { it.text.startsWith("0:00") || it.text.startsWith("0:01") } } }
+        tap("Pause mix"); rule.waitUntil(10_000) { has("Play mix") }; shot("19-mixer-played")
         rule.waitForIdle(); Thread.sleep(1500)
         val m = com.byso.musicproducer.mix.Mix.from(org.json.JSONObject(File(ctx.filesDir, "mix/mix.json").readText()))
         assertEquals(2, m.tracks.size); assertTrue("Smart Blend did not run", m.tracks[1].matched)
