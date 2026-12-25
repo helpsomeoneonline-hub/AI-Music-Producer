@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      GEMINI_API_KEY: ci-built-in-key # stand-in; real keys only reach the signed build
+      GEMINI_API_KEY: ci-built-in-key # stand-in for the tests; the signed build has no keys
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -75,11 +75,8 @@ jobs:
         with: { gradle-version: '8.11.1' }
       - name: Build signed APK
         if: steps.key.outputs.ok == 'true'
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        # API keys are typed into the app on the phone, so none are built into the APK.
         run: |
-          for k in OPENAI_API_KEY GEMINI_API_KEY; do if [ -n "${!k}" ]; then echo "$k: built in"; else echo "$k: not set"; fi; done
           printf '%s' "$SIGNING_BUNDLE" > "$RUNNER_TEMP/b.json"
           jq -r .keystore "$RUNNER_TEMP/b.json" | base64 -d > "$RUNNER_TEMP/release.jks"
           export SIGNING_STORE_FILE="$RUNNER_TEMP/release.jks"

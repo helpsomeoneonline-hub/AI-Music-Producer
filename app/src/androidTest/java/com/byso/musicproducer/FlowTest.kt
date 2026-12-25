@@ -98,6 +98,34 @@ class FlowTest {
         shot("7-inspiration")
         rule.onNodeWithText("Play").performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithText("Stop").fetchSemanticsNodes().isNotEmpty() }
+        mixer(ctx, id)
+    }
+
+    /** Two songs in the new mixer: blend, remove a part, play, and save every kind of sound file. */
+    private fun mixer(ctx: android.content.Context, id: String) {
+        fun tap(d: String) = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(d)).onFirst().performClick()
+        fun idle() { Thread.sleep(500); rule.waitUntil(180_000) { rule.onAllNodesWithText("Stop").fetchSemanticsNodes().isEmpty() } }
+        rule.onNodeWithText("Mixer").performClick()
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Your mix is empty").fetchSemanticsNodes().isNotEmpty() }
+        shot("16-mixer-empty")
+        tap("Songs")
+        repeat(2) {
+            val add = androidx.compose.ui.test.hasContentDescription("Add ${Library.song(id)!!.title} to mix")
+            rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(add); swipe()
+            rule.onAllNodes(add).onFirst().performClick(); idle()
+        }
+        shot("17-mixer-songs")
+        inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Voice, Song 2")).fetchSemanticsNodes().isNotEmpty() }
+        Thread.sleep(3000); tap("Drums, Song 1"); shot("18-mixer")
+        tap("Play mix"); Thread.sleep(2500); tap("Pause mix"); shot("19-mixer-played")
+        rule.waitForIdle(); Thread.sleep(1500)
+        val m = com.byso.musicproducer.mix.Mix.from(org.json.JSONObject(File(ctx.filesDir, "mix/mix.json").readText()))
+        assertEquals(2, m.tracks.size); assertTrue("Smart Blend did not run", m.tracks[1].matched)
+        tap("Adjust"); shot("20-adjust"); inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); rule.waitForIdle()
+        tap("Export"); shot("21-export"); inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); rule.waitForIdle()
+        for (k in com.byso.musicproducer.mix.MixExport.Kind.entries) if (k != com.byso.musicproducer.mix.MixExport.Kind.VIDEO)
+            assertTrue("Music" in com.byso.musicproducer.mix.MixExport.run(k, "ci mix", m, { false }) {})
     }
 
     /** The "why" journey with a stand-in for the AI, so no key or money is needed. */

@@ -1,0 +1,265 @@
+package com.byso.musicproducer.mix
+
+import android.content.Context
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.byso.musicproducer.audio.RATE
+import com.byso.musicproducer.data.Library
+import com.byso.musicproducer.data.Song
+import com.byso.musicproducer.diag.Diag
+import com.byso.musicproducer.split.Stem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+
+/** Buttons run left to right in this order. */
+val PART_ORDER = listOf(Stem.VOCALS, Stem.DRUMS, Stem.BASS, Stem.GUITAR, Stem.PIANO, Stem.OTHER)
+val Stem.short get() = if (this == Stem.VOCALS) "Voice" else label
+
+/** Everything the mixer screens show and do. Used on the main thread; slow work runs in [scope]. */
+class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: Mix) {
+    var mix by mutableStateOf(start); private set
+    private val engine = Engine(start, MixStore::stems)
+    val player = MixPlayer(ctx, engine)
+    var frame by mutableLongStateOf(0L)
+    var playing by mutableStateOf(false)
+    var sel by mutableStateOf(start.tracks.firstOrNull()?.id)
+    private var pick: Int? = null
+    var cutMode by mutableStateOf(false)
+    var snap by mutableStateOf(true)
+    var msg by mutableStateOf("Tap a part to remove it. Hold to hear it alone.")
+    var solo by mutableStateOf<Pair<Int, Int>?>(null); private set
+    var cut by mutableStateOf<Triple<Int, Long, Long>?>(null); private set
+    var snapAt by mutableStateOf<Long?>(null); private set
+    /** What is being worked out, and how far along it is. */
+    var busy by mutableStateOf<String?>(null); private set
+    var progress by mutableFloatStateOf(0f); private set
+    var problem by mutableStateOf<String?>(null)
+    val peaks = mutableStateMapOf<Int, List<ByteArray>>()
+
+    // ---- What part of the mix is on screen
+    var total by mutableLongStateOf(room(start)); private set
+    var zoom by mutableFloatStateOf(1f); private set
+    var left by mutableLongStateOf(0L); private set
+    val span get() = (total / zoom).toLong().coerceAtLeast(1)
+    val maxZoom get() = maxOf(8f, total / (4f * RATE))
+    private fun room(m: Mix) = maxOf(30L * RATE, m.end + m.end / 8)
+    fun look(z: Float, l: Long) { zoom = z.coerceIn(1f, maxZoom); left = l.coerceIn(0, (total - span).coerceAtLeast(0)) }
+    fun zoomStep() {
+        val z = if (zoom >= maxZoom * 0.95f) 1f else minOf(zoom * 2, maxZoom)
+        look(z, frame - (total / z / 2).toLong())
+        msg = if (z == 1f) "Full view" else "Zoomed in. Slide two fingers to look along."
+    }
+
+    // ---- Changes, with undo
+    private val history = ArrayDeque<Mix>()
+    private var saver: Job? = null
+    private fun remember() { history.addLast(mix); if (history.size > 40) history.removeFirst() }
+    private fun show(m: Mix) { mix = m; engine.mix = m }
+    private fun settle() {
+        total = room(mix); look(zoom, left)
+        val m = mix; saver?.cancel()
+        saver = scope.launch(Dispatchers.IO) { delay(300); runCatching { MixStore.save(m) }.onFailure { Diag.problem("Saving the mix", it) } }
+    }
+    fun change(text: String? = null, f: (Mix) -> Mix) { remember(); show(f(mix)); settle(); loadPeaks(); if (text != null) msg = text }
+    fun undo() {
+        val m = history.removeLastOrNull() ?: run { msg = "Nothing to undo"; return }
+        stopWork(); show(m); settle(); loadPeaks(); msg = "Undone"
+        if (sel !in m.tracks.map { it.id }) sel = m.tracks.firstOrNull()?.id
+    }
+    /** For sliders: one undo step for a whole slide. */
+    fun begin() = remember()
+    fun live(f: (Mix) -> Mix) = show(f(mix))
+    fun done() = settle()
+
+    fun number(t: Int) = mix.tracks.indexOfFirst { it.id == t } + 1
+
+    fun togglePart(t: Int, s: Int) {
+        val was = mix.track(t)?.on?.get(s) ?: return
+        sel = t
+        change("${Stem.entries[s].short} ${if (was) "removed from" else "back in"} Song ${number(t)}") { m -> val k = m.track(t)!!; m.with(k.copy(on = k.on.mapIndexed { i, v -> if (i == s) !v else v })) }
+    }
+    /** Keeps just one part; again brings them all back. */
+    fun only(t: Int, s: Int) {
+        val k = mix.track(t) ?: return; val just = k.on.withIndex().all { (i, v) -> v == (i == s) }
+        change(if (just) "All parts are back in Song ${number(t)}" else "Only ${Stem.entries[s].short} from Song ${number(t)}") { it.with(k.copy(on = List(6) { i -> just || i == s })) }
+    }
+    fun hearAlone(p: Pair<Int, Int>?) { solo = p; engine.solo = p; if (p != null) msg = "Only ${Stem.entries[p.second].short} from Song ${number(p.first)}" }
+
+    // ---- Fingers on a track. x is 0..1 across the lane.
+    private var grab: MixClip? = null; private var kind = 0; private var from = 0L; private var x0 = 0f; private var left0 = 0L; private var moved = false
+    private var lane: Int? = null; private var before: Mix = start
+    private fun at(x: Float) = left + (x.coerceIn(0f, 1f) * span).toLong()
+
+    /** [edge] is the width of a trim end and [reach] how close a snap is, both as a share of the lane. */
+    fun down(t: Int?, x: Float, edge: Float) {
+        from = at(x); x0 = x; left0 = left; moved = false; before = mix; lane = t; grab = null
+        if (t == null) { frame = from; player.seek(from); return }
+        sel = t
+        if (cutMode) { cut = Triple(t, from, from); return }
+        val mine = mix.clips.filter { it.track == t }; val near = (edge * span / 2).toLong()
+        val c = mine.firstOrNull { from in it.x..it.end } ?: mine.firstOrNull { from in it.x - near..it.end + near }
+        grab = c; pick = c?.id
+        if (c == null) { msg = if (zoom > 1) "Swipe to look along the song" else msg; return }
+        val g = minOf((edge * span).toLong(), c.len / 3)
+        kind = if (from < c.x + g) -1 else if (from > c.end - g) 1 else 0
+        msg = if (kind == 0) "Drag to move. Drag a dark end to trim." else "Trimming the end"
+    }
+    fun drag(x: Float, reach: Float, slop: Float) {
+        val now = at(x)
+        if (lane == null) { frame = now; player.seek(now); return }
+        cut?.let { cut = Triple(it.first, minOf(from, now), maxOf(from, now)); return }
+        val c = grab ?: run { look(zoom, left0 - ((x - x0) * span).toLong()); return }
+        if (!moved && abs(x - x0) < slop) return
+        if (!moved) { moved = true; remember() }
+        val d = now - from; val r = (reach * span).toLong()
+        fun hit(p: Long) = if (snap) mix.near(p, c.id, r, frame) else null
+        var h: Long?
+        val n = when (kind) {
+            0 -> { h = hit(c.x + d); var nx = h ?: (c.x + d); if (h == null) { h = hit(c.end + d); if (h != null) nx = h!! - c.len }; c.copy(x = maxOf(0L, nx)) }
+            -1 -> { h = hit(c.x + d); mix.trimLeft(c, h ?: (c.x + d)) }
+            else -> { h = hit(c.end + d); mix.trimRight(c, h ?: (c.end + d)) }
+        }
+        if (mix.free(n)) { show(mix.with(n)); snapAt = h; if (h != null) msg = "Snapped" }
+    }
+    fun up() {
+        cut?.let { (t, a, b) ->
+            cut = null
+            if (b - a < span / 60) msg = "Slide your finger across the part to cut" else change("Cut. Tap Undo to bring it back.") { it.cut(t, a, b) }
+        }
+        snapAt = null; if (moved) settle(); moved = false; grab = null
+    }
+    /** A second finger landed: put back whatever the first one moved. */
+    fun cancel() { cut = null; snapAt = null; if (moved) { history.removeLastOrNull(); show(before) }; moved = false; grab = null; look(zoom, left0) }
+
+    private fun target() = mix.clips.filter { it.track == sel }.let { m -> m.firstOrNull { it.id == pick } ?: m.minByOrNull { it.x } }
+    fun nudge(dir: Int) {
+        val fine = span < 12L * RATE; val c = target() ?: return
+        val n = c.copy(x = c.x + dir * (if (fine) RATE / 100 else RATE / 10))
+        if (mix.free(n)) change("Nudged ${if (fine) "0.01" else "0.1"} s ${if (dir < 0) "earlier" else "later"}") { it.with(n) } else msg = "No room to move it that way"
+    }
+    fun split() { val m = sel?.let { mix.split(it, frame) }; if (m == null) msg = "Put the line over the chosen song first" else change("Split at the line") { m } }
+
+    // ---- Songs
+    fun loadPeaks() {
+        val m = mix
+        scope.launch {
+            for (t in m.tracks) {
+                val p = withContext(Dispatchers.IO) { runCatching { MixStore.peaks(t) }.getOrNull() } ?: continue
+                if (mix.track(t.id)?.let { MixStore.stems(it) } == MixStore.stems(t) && peaks[t.id]?.let { a -> a[0].size == p[0].size && a[0].contentEquals(p[0]) && a[1].contentEquals(p[1]) } != true) peaks[t.id] = p
+            }
+        }
+    }
+    fun add(s: Song) = work("Adding ${s.title}") {
+        val n = MixStore.frames(s.id); val beat = if (mix.tracks.isEmpty()) beatOf(s.id) else null
+        withContext(Dispatchers.Main) {
+            change("${s.title} is in the mix") { m -> m.add(s.id, s.title, n).let { if (beat != null) it.copy(beat = beat.length, beatAt = beat.first) else it } }
+            sel = mix.tracks.last().id
+        }
+        if (Extras.smartBlend(ctx) && mix.tracks.size > 1) { withContext(Dispatchers.Main) { busy = "Smart Blend is arranging your songs" }; blendNow(How.AUTO) }
+    }
+    fun remove(t: Int) { stopWork(); change("Removed. Tap Undo to bring it back.") { it.drop(t) }; if (sel == t) sel = mix.tracks.firstOrNull()?.id }
+    fun setVideo(u: Uri) = work("Adding the video") { val n = MixStore.addVideo(u); withContext(Dispatchers.Main) { change("Video added") { it.copy(video = n) } } }
+    fun hummed(x: ShortArray) = work("Turning your humming into notes") {
+        val notes = Hum.notes(x)
+        if (notes.isEmpty()) throw java.io.IOException("I couldn't hear a clear tune. Hum louder and closer to the phone.")
+        val s = Library.addMade("My hum " + java.text.SimpleDateFormat("d MMM h:mm a", java.util.Locale.US).format(java.util.Date()), Hum.play(notes, x.size + RATE / 4), Stem.PIANO)
+        val n = MixStore.frames(s.id)
+        withContext(Dispatchers.Main) { change("Your hum is in the mix: ${notes.size} notes") { it.add(s.id, s.title, n) }; sel = mix.tracks.last().id }
+    }
+
+    /** Changes speed and key, after a short wait so several taps count as one. */
+    fun retime(t: Int, speed: Double, key: Int, matched: Boolean) = work("Changing Song ${number(t)}", wait = 700) { retimeNow(t, speed, key, matched, 0f, 1f) }
+    private suspend fun retimeNow(t: Int, speed: Double, key: Int, matched: Boolean, a: Float, b: Float) {
+        val k = mix.track(t) ?: return
+        val n = MixStore.prepare(k.songId, speed, key, stop) { progress = a + (b - a) * it }
+        withContext(Dispatchers.Main) { change("Song ${number(t)} changed") { it.retime(t, speed, key, matched, n) } }
+    }
+    fun match(t: Int) = work("Matching Song ${number(t)} to Song 1") { matchNow(t, 0f, 1f) }
+
+    private suspend fun beatOf(song: String): Beat? = MixStore.beat(song, stop).first?.let { bpm ->
+        val d = Library.stemsDir(song)
+        // Drums give the clearest beat; without them, listen to everything else in turn.
+        listOf(Stem.DRUMS, Stem.BASS, Stem.PIANO, Stem.GUITAR, Stem.OTHER).firstNotNullOfOrNull { Beat.find(java.io.File(d, it.fileName), bpm) }
+    }
+    /** The song's beats after any speed change. */
+    private suspend fun beatNow(t: MixTrack) = beatOf(t.songId)?.let { val k = 1 + t.speed / 100; Beat(it.length / k, it.first / k) }
+
+    private suspend fun matchNow(t: Int, a: Float, b: Float): String? {
+        val first = mix.tracks.first(); val k = mix.track(t) ?: return null
+        val b1 = beatNow(first); val b2 = beatOf(k.songId)
+        val sp = if (b1 != null && b2 != null) Match.speed(b2.bpm, b1.bpm) else null
+        val key = (Match.key(MixStore.beat(k.songId, stop).second, MixStore.beat(first.songId, stop).second) + first.key).let { if (it > 6) it - 12 else if (it < -6) it + 12 else it }
+        // Two decimals name the saved copy, so the speed is kept to that.
+        val speed = Math.round((sp ?: 0.0) * 100) / 100.0
+        retimeNow(t, speed, key, true, a, b)
+        val note = if (b1 == null || b2 == null) "I couldn't find a steady beat, so only the key was matched." else if (sp == null) "Their speeds are too far apart, so only the key was matched." else null
+        withContext(Dispatchers.Main) { msg = note ?: "Matched to Song 1" }
+        return note
+    }
+
+    /** Matches every song to the first, lines the beats up and joins them. One Undo puts it all back. */
+    fun blend(how: How) = work("Blending your songs") { blendNow(how) }
+    enum class How(val title: String) { AUTO("Let the app choose"), BOTH(Blend.Share.BOTH.title), FIRST(Blend.Share.FIRST_VOICE.title), SECOND(Blend.Share.SECOND_VOICE.title), NEXT("One song runs into the next") }
+    private suspend fun blendNow(how: How) {
+        if (mix.tracks.size < 2 || mix.tracks.any { t -> mix.clips.none { it.track == t.id } }) throw java.io.IOException("Blending needs at least two songs with something left in them")
+        val was = mix; val steps = history.size; var note: String? = null
+        try {
+            val rest = mix.tracks.drop(1)
+            rest.forEachIndexed { i, t -> note = matchNow(t.id, i.toFloat() / rest.size, (i + 1f) / rest.size) ?: note }
+            val beats = mix.tracks.associate { it.id to beatNow(it) }
+            val level = mix.tracks.associate { t -> t.id to loud(MixStore.peaks(t)) }
+            val share = when (how) {
+                How.NEXT -> null; How.BOTH -> Blend.Share.BOTH; How.FIRST -> Blend.Share.FIRST_VOICE; How.SECOND -> Blend.Share.SECOND_VOICE
+                How.AUTO -> { val p = mix.tracks.take(2).map { MixStore.peaks(it) }; val v = Stem.VOCALS.ordinal
+                    Blend.choose(loud(listOf(p[0][v])), loud(p[0].filterIndexed { i, _ -> i != v }), loud(listOf(p[1][v])), loud(p[1].filterIndexed { i, _ -> i != v })) }
+            }
+            withContext(Dispatchers.Main) {
+                val even = Blend.balance(mix, level)
+                val b = beats[mix.tracks.first().id]
+                val out = (if (share == null) Blend.oneAfterAnother(even, beats) else Blend.onTop(even, beats, share)).let { if (b != null) it.copy(beat = b.length, beatAt = it.clips.filter { c -> c.track == it.tracks[0].id }.minByOrNull { c -> c.x }!!.let { c -> c.x - c.off } + b.first) else it }
+                while (history.size > steps) history.removeLast()
+                history.addLast(was); show(out); settle(); loadPeaks(); look(1f, 0); frame = 0; player.seek(0)
+                msg = note ?: "Blended: ${(share?.title ?: how.title).lowercase()}. Press Play."
+            }
+        } catch (e: Throwable) {
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) { while (history.size > steps) history.removeLast(); show(was); settle(); loadPeaks() }
+            throw e
+        }
+    }
+    private fun loud(p: List<ByteArray>): Double {
+        val a = p[0].indices.map { i -> p.sumOf { it[i].toInt() and 255 } }.sorted()
+        return if (a.isEmpty()) 0.0 else a[(a.size * 0.8).toInt().coerceAtMost(a.size - 1)].toDouble()
+    }
+
+    // ---- One slow job at a time
+    private var worker: Job? = null
+    private var stop: () -> Boolean = { false }
+    fun stopWork() { worker?.cancel() }
+    fun work(what: String, wait: Long = 0, f: suspend () -> Unit): Job {
+        val old = worker; old?.cancel()
+        return scope.launch(Dispatchers.Default) {
+            old?.join()
+            val me = this; stop = { !me.isActive }
+            withContext(Dispatchers.Main) { busy = what; progress = 0f; problem = null }
+            try { if (wait > 0) delay(wait); f() } catch (e: java.util.concurrent.CancellationException) { throw e } catch (e: Exception) {
+                Diag.problem(what, e); withContext(Dispatchers.Main) { problem = e.message ?: "That didn't work. See Diagnostics in Settings." }
+            } finally { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) { busy = null } }
+        }.also { worker = it }
+    }
+    fun export(kind: MixExport.Kind, name: String, done: (String) -> Unit) = work("Saving") {
+        val to = MixExport.run(kind, name, mix, stop) { progress = it }
+        withContext(Dispatchers.Main) { live { it.copy(name = name) }; settle(); done(to) }
+    }
+    fun close() { stopWork(); player.close(); val m = mix; Thread { runCatching { MixStore.save(m) } }.start() }
+}

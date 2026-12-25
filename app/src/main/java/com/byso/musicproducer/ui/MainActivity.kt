@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -91,8 +92,8 @@ private fun Root() {
     Scaffold(
         containerColor = C.Bg, contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            if (song == null) NavigationBar(containerColor = C.White) {
-                listOf("My Songs" to Icons.Filled.PlayArrow, "My Taste" to Icons.Filled.Star, "Inspiration" to Icons.Filled.Favorite, "Settings" to Icons.Filled.Settings).forEachIndexed { i, (label, icon) ->
+            if (song == null && tab != 1) NavigationBar(containerColor = C.White) {
+                listOf("My Songs" to Icons.Filled.PlayArrow, "Mixer" to Icons.Filled.Create, "My Taste" to Icons.Filled.Star, "Inspiration" to Icons.Filled.Favorite, "Settings" to Icons.Filled.Settings).forEachIndexed { i, (label, icon) ->
                     NavigationBarItem(
                         selected = tab == i, onClick = { tab = i; diag = false }, icon = { Icon(icon, null) }, label = { Text(label, fontWeight = FontWeight.Bold) },
                         colors = NavigationBarItemDefaults.colors(
@@ -109,8 +110,9 @@ private fun Root() {
                 when {
                     song != null -> MixerScreen(song, job, pad, onBack = { open = null })
                     tab == 0 -> SongsScreen(songs, pad) { open = it }
-                    tab == 1 -> TasteScreen(pad)
-                    tab == 2 -> InspirationScreen(pad)
+                    tab == 1 -> MixRoot(pad)
+                    tab == 2 -> TasteScreen(pad)
+                    tab == 3 -> InspirationScreen(pad)
                     diag -> { BackHandler { diag = false }; DiagScreen(pad) { diag = false } }
                     else -> SettingsScreen(pad) { diag = true }
                 }

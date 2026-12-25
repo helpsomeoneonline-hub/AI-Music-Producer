@@ -107,6 +107,21 @@ object Library {
         } catch (e: Exception) { d.deleteRecursively(); throw e }
     }
 
+    /** Adds a tune made in the app. It is already split: the tune is one instrument and the others are silent. */
+    fun addMade(title: String, sound: ShortArray, stem: Stem): Song {
+        val id = UUID.randomUUID().toString().take(12); val ms = sound.size / 2 * 1000L / RATE
+        val d = dir(id); val st = stemsDir(id).apply { mkdirs() }
+        try {
+            val quiet = ShortArray(sound.size)
+            Stem.entries.forEach { s -> WavWriter(File(st, s.fileName)).use { it.write(if (s == stem) sound else quiet, sound.size) } }
+            File(st, stem.fileName).copyTo(original(id))
+            val s = Song(id, title, "Made in this app", ms, splitMs = ms)
+            writeAtomic(File(d, "song.json"), toJson(s).toString())
+            synchronized(this) { songFlow.value = listOf(s) + songFlow.value }
+            return s
+        } catch (e: Exception) { d.deleteRecursively(); throw e }
+    }
+
     private fun displayName(uri: Uri): String {
         val n = if (uri.scheme == "content") app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null } else uri.lastPathSegment

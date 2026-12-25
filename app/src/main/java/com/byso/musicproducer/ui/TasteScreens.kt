@@ -204,6 +204,11 @@ fun SettingsScreen(pad: PaddingValues, onDiag: () -> Unit) {
         item { KeyCard(Ai.ASTRA, "OpenAI key", "Used by Astra 6.3. It starts with sk-") }
         item { KeyCard(Ai.GEMINI, "Gemini key", "Used by Gemini 4 Argon now, and for making songs later. It needs billing turned on.") }
         item {
+            var hum by remember { mutableStateOf(com.byso.musicproducer.mix.Extras.hum(ctx)) }
+            Card3D { SwitchRow("Hum a melody", "Shows a humming recorder on the mixer's Songs page.", hum) { hum = it; com.byso.musicproducer.mix.Extras.setHum(ctx, it) } }
+        }
+        item { StorageCard() }
+        item {
             Card3D {
                 Head("Diagnostics")
                 Small(if (problems == 0) "No problems recorded." else "${count(problems, "problem")} recorded, with the cause and fix for each.")
