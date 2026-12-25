@@ -250,6 +250,12 @@ private fun MixerPage(u: MixUi, pad: PaddingValues, go: (Int) -> Unit) {
             }
             u.mix.tracks.forEachIndexed { i, t -> Track(u, t, i) }
         }
+        if (u.cutMode) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            fun time(f: Long?) = f?.let { "%d:%05.2f".format(it / RATE / 60, it / RATE.toDouble() % 60) }
+            Knob("Start of cut at the line", { u.mark(true) }, Modifier.weight(1f), text = time(u.markA)?.let { "Start $it" } ?: "Start here", active = M.Blue.takeIf { u.markA != null }, size = 13)
+            Knob("End of cut at the line", { u.mark(false) }, Modifier.weight(1f), text = time(u.markB)?.let { "End $it" } ?: "End here", active = M.Blue.takeIf { u.markB != null }, size = 13)
+            Knob("Cut out between the marks", { u.cutMarked() }, Modifier.weight(1f), text = "Cut it out", active = M.Red.takeIf { u.markA != null && u.markB != null }, size = 13)
+        }
         Text(
             u.busy?.let { "$it... ${(u.progress * 100).toInt()}%" } ?: u.problem ?: u.msg, Modifier.fillMaxWidth(),
             color = if (u.busy == null && u.problem != null) M.Red else M.Soft, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2,
@@ -257,8 +263,8 @@ private fun MixerPage(u: MixUi, pad: PaddingValues, go: (Int) -> Unit) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(M.Tray).padding(6.dp, 6.dp, 6.dp, 9.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val w = Modifier.weight(1f)
             @Composable fun tool(name: String, ic: ImageVector, label: String = name, active: Color? = null, state: String? = null, f: () -> Unit) = Knob(label, f, w, ic, name, active, 56.dp, 11, stacked = true, state = state)
-            tool("Move", Ic.Move, active = M.Blue.takeIf { !u.cutMode }) { u.cutMode = false; u.msg = "Drag to move. Drag a dark end to trim." }
-            tool("Cut", Ic.Cut, active = M.Red.takeIf { u.cutMode }) { u.cutMode = true; u.msg = "Slide your finger across the part to cut" }
+            tool("Move", Ic.Move, active = M.Blue.takeIf { !u.cutMode }) { u.cutMode = false; u.clearMarks(); u.msg = "Drag to move. Drag a dark end to trim." }
+            tool("Cut", Ic.Cut, active = M.Red.takeIf { u.cutMode }) { u.cutMode = true; u.msg = "Slide across the part to cut, or mark two points at the line" }
             tool("Split", Ic.Split, "Split at the line") { u.split() }
             tool("Snap", Ic.Snap, active = M.Green.takeIf { u.snap }, state = if (u.snap) "On" else "Off") { u.snap = !u.snap; u.msg = if (u.snap) "Snap is on" else "Snap is off" }
             tool("Earlier", Ic.Back, "Nudge earlier") { u.nudge(-1) }
@@ -346,6 +352,11 @@ private fun Track(u: MixUi, t: MixTrack, i: Int) {
                     while (u.mix.beatAt + k * beat < left + span) { val x = ((u.mix.beatAt + k * beat - left) / span * w).toFloat(); drawLine(M.Ink.copy(alpha = 0.3f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx()); k++ }
                 }
                 u.cut?.let { (k, a, b) -> if (k == t.id) drawRect(M.Red.copy(alpha = 0.62f), Offset((a - left).toFloat() / span * w, 0f), Size((b - a).toFloat() / span * w, size.height)) }
+                if (on && u.cutMode) {
+                    val a = u.markA; val b = u.markB
+                    if (a != null && b != null) drawRect(M.Red.copy(alpha = 0.4f), Offset((minOf(a, b) - left).toFloat() / span * w, 0f), Size(abs(b - a).toFloat() / span * w, size.height))
+                    for (m in listOfNotNull(a, b)) { val x = (m - left).toFloat() / span * w; drawLine(M.Red, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx()) }
+                }
                 u.snapAt?.let { val x = (it - left).toFloat() / span * w; drawLine(M.Snap, Offset(x, 0f), Offset(x, size.height), 4.dp.toPx()) }
             }
             // Drawn on its own so the graph isn't redrawn while playing.

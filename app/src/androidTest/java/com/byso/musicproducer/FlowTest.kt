@@ -2,6 +2,7 @@ package com.byso.musicproducer
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -130,6 +131,13 @@ class FlowTest {
         println("emulator facts scroll $far $near $start")
         assertTrue("scroll on a track: $far $near $start", far in 7.0..11.5 && near in 2.5..5.5 && start < 2.5)
         tap("Pause mix"); rule.waitUntil(10_000) { has("Play mix") }; shot("19-mixer-played")
+        // Cut between two marked points, then bring it back.
+        fun pieces(): List<Pair<Long, Long>> { rule.mainClock.advanceTimeBy(500); rule.waitForIdle(); Thread.sleep(1500); return com.byso.musicproducer.mix.Mix.from(org.json.JSONObject(File(ctx.filesDir, "mix/mix.json").readText())).let { m -> m.clips.filter { it.track == m.tracks[0].id }.sortedBy { it.x }.map { it.x to it.end } } }
+        val whole = pieces(); assertEquals(1, whole.size)
+        tap("Cut"); slide("Timeline", 0.05f, 0.1f); tap("Start of cut at the line"); slide("Timeline", 0.1f, 0.2f)
+        tap("Zoom"); tap("Zoom"); tap("Nudge later"); tap("End of cut at the line"); shot("22-cut-marks"); tap("Cut out between the marks")
+        val two = pieces(); println("emulator facts cut $two"); assertEquals(2, two.size); assertTrue("cut at $two", kotlin.math.abs(two[0].second / 44100.0 - 3.0) < 0.3 && kotlin.math.abs(two[1].first / 44100.0 - 6.1) < 0.3)
+        shot("23-cut-done"); tap("Undo"); assertEquals(whole, pieces()); tap("Move"); tap("Zoom"); tap("Zoom")
         rule.waitForIdle(); Thread.sleep(1500)
         val m = com.byso.musicproducer.mix.Mix.from(org.json.JSONObject(File(ctx.filesDir, "mix/mix.json").readText()))
         assertEquals(2, m.tracks.size); assertTrue("Smart Blend did not run", m.tracks[1].matched); assertTrue("scrolling moved a song", m.clips.minOf { it.x } == 0L)

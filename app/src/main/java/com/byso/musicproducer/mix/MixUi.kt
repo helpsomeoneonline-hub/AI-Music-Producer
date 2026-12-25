@@ -145,9 +145,28 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
     /** A second finger landed: put back whatever the first one moved. */
     fun cancel() { cut = null; snapAt = null; if (moved) { history.removeLastOrNull(); show(before) }; moved = false; grab = null; look(zoom, left0) }
 
+    // ---- Cutting between two exact points, marked at the line
+    var markA by mutableStateOf<Long?>(null); private set
+    var markB by mutableStateOf<Long?>(null); private set
+    fun mark(start: Boolean) { if (start) markA = frame else markB = frame; msg = if (markA != null && markB != null) "Now tap Cut it out. You can still move either mark." else "Now move the line to where the cut ${if (start) "ends" else "starts"}" }
+    fun clearMarks() { markA = null; markB = null }
+    fun cutMarked() {
+        val t = sel; val a = markA; val b = markB
+        if (t == null) { msg = "Add a song first"; return }
+        if (a == null || b == null) { msg = "Mark where the cut starts and ends first"; return }
+        val lo = minOf(a, b); val hi = maxOf(a, b); val next = mix.cut(t, lo, hi)
+        if (hi == lo || next.clips == mix.clips) { msg = "There's nothing of Song ${number(t)} between those marks"; return }
+        change("Cut out ${"%.2f".format((hi - lo) / RATE.toDouble())} s of Song ${number(t)}. Tap Undo to bring it back.") { next }; clearMarks()
+        frame = lo; player.seek(lo)
+    }
+
     private fun target() = mix.clips.filter { it.track == sel }.let { m -> m.firstOrNull { it.id == pick } ?: m.minByOrNull { it.x } }
     fun nudge(dir: Int) {
-        val fine = span < 12L * RATE; val c = target() ?: return
+        val fine = span < 12L * RATE
+        if (cutMode) { // While cutting, these move the line, for an exact mark.
+            frame = (frame + dir * (if (fine) RATE / 100 else RATE / 10)).coerceIn(0, total); player.seek(frame); msg = "Line at ${"%d:%05.2f".format(frame / RATE / 60, frame / RATE.toDouble() % 60)}"; return
+        }
+        val c = target() ?: return
         val n = c.copy(x = c.x + dir * (if (fine) RATE / 100 else RATE / 10))
         if (mix.free(n)) change("Nudged ${if (fine) "0.01" else "0.1"} s ${if (dir < 0) "earlier" else "later"}") { it.with(n) } else msg = "No room to move it that way"
     }
