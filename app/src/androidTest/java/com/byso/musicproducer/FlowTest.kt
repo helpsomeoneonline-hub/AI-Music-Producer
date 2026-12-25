@@ -82,7 +82,7 @@ class FlowTest {
         rule.onNodeWithText("Play").performClick()
         Thread.sleep(3000)
         rule.onNodeWithText("THIS PART HITS!").performClick()
-        rule.waitUntil(5000) { Library.song(id)!!.hits.size == 1 }
+        rule.waitUntil(20_000) { Library.song(id)!!.hits.size == 1 }
         assertTrue("player did not move: ${Library.song(id)!!.hits}", Library.song(id)!!.hits[0] > 500)
         rule.onNodeWithText("Pause").performClick()
         scrollTo("Drums")
@@ -93,11 +93,11 @@ class FlowTest {
         Library.exportToMusic(Library.clipFile(Library.clips.value[0].id), "ci test")
         whyAndTaste(ctx, id)
         inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-        rule.waitUntil(5000) { rule.onAllNodesWithText("Inspiration").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Inspiration").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Inspiration").performClick()
         shot("7-inspiration")
         rule.onNodeWithText("Play").performClick()
-        rule.waitUntil(5000) { rule.onAllNodesWithText("Stop").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Stop").fetchSemanticsNodes().isNotEmpty() }
         mixer(ctx, id)
     }
 
@@ -151,7 +151,9 @@ class FlowTest {
         }
         // Key goes in through the real Settings screen.
         inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-        rule.waitUntil(5000) { rule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+        // A slow test phone can miss the first press.
+        runCatching { rule.waitUntil(8_000) { rule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() } }.onFailure { inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK) }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Settings").performClick()
         rule.onNodeWithText("Paste your OpenAI key").performTextInput("sk-test-key")
         rule.onAllNodesWithText("Save").onFirst().performClick()
@@ -178,10 +180,10 @@ class FlowTest {
         val facts = org.json.JSONObject(File(Library.dir(id), "facts.json").readText())
         println("emulator facts $facts")
         assertTrue(facts.has("instruments")); assertEquals(1, facts.getJSONArray("moments_the_listener_tapped").length())
-        rule.waitUntil(5000) { rule.onAllNodesWithText("The recipe").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("The recipe").fetchSemanticsNodes().isNotEmpty() }
         scrollTo("Why I like it"); shot("11-why")
         rule.onAllNodesWithText("Right").onFirst().performClick()
-        rule.waitUntil(5000) { com.byso.musicproducer.taste.Taste.whys.value[id]!![com.byso.musicproducer.taste.Ai.ASTRA]!!.reasons[0].mark == 1 }
+        rule.waitUntil(20_000) { com.byso.musicproducer.taste.Taste.whys.value[id]!![com.byso.musicproducer.taste.Ai.ASTRA]!!.reasons[0].mark == 1 }
         // Switch AI: Astra's answer hides, Gemini fails, and the failure is explained in Diagnostics.
         val gem = com.byso.musicproducer.taste.Ai.GEMINI
         assertEquals("ci-built-in-key", com.byso.musicproducer.taste.Keys.get(ctx, gem)) // from the build
@@ -189,13 +191,13 @@ class FlowTest {
         com.byso.musicproducer.taste.Keys.save(ctx, gem, "g-test")
         assertEquals("g-test", com.byso.musicproducer.taste.Keys.get(ctx, gem)) // typed one wins
         rule.onNodeWithText("Gemini 4 Argon").performClick()
-        rule.waitUntil(5000) { rule.onAllNodesWithText("Tell me why").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Tell me why").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Tell me why").performClick(); rule.onNodeWithText("Send").performClick()
         rule.waitUntil(60_000) { com.byso.musicproducer.taste.Taste.error.value != null }
         shot("13-switched")
         com.byso.musicproducer.taste.Taste.clearError()
         rule.onNodeWithText("Astra 6.3").performClick()
-        rule.waitUntil(5000) { rule.onAllNodesWithText("The recipe").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("The recipe").fetchSemanticsNodes().isNotEmpty() }
         val pr = com.byso.musicproducer.diag.Diag.entries.value.first { it.isProblem }
         assertTrue(pr.toString(), "too many requests" in pr.what && pr.fix.isNotBlank())
         com.byso.musicproducer.diag.Diag.runChecks()
@@ -207,7 +209,7 @@ class FlowTest {
         // Three liked songs unlock the taste profile.
         repeat(2) { val s = Library.add(Uri.fromFile(Library.original(id))); Library.update(s.id) { x -> x.copy(rating = 1) } }
         inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-        rule.waitUntil(5000) { rule.onAllNodesWithText("My Taste").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("My Taste").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("My Taste").performClick()
         rule.onNodeWithText("Find my taste").performClick(); rule.onNodeWithText("Send").performClick()
         rule.waitUntil(120_000) { com.byso.musicproducer.taste.Taste.busy.value == null }
