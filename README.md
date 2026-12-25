@@ -16,4 +16,4 @@ Every push to `main` tests the app on an Android emulator. With the `SIGNING_BUN
 publishes a signed APK under Releases. `signing/cert-sha256.txt` is the expected signing certificate.
 
 ## API keys
-Type them into the app's Settings on the phone, where they are stored encrypted. The signed APK has none built in.
+The `OPENAI_API_KEY` and `GEMINI_API_KEY` secrets are built into the signed APK. A key typed in the app's Settings wins over a built-in one.
