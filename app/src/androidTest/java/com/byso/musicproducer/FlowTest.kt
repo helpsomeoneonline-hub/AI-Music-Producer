@@ -122,10 +122,17 @@ class FlowTest {
         fun has(d: String) = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(d)).fetchSemanticsNodes().isNotEmpty()
         rule.waitUntil(10_000) { has("Pause mix") }
         rule.waitUntil(20_000) { rule.onAllNodesWithText("0:0", substring = true).fetchSemanticsNodes().none { n -> n.config[androidx.compose.ui.semantics.SemanticsProperties.Text].any { it.text.startsWith("0:00") || it.text.startsWith("0:01") } } }
+        // Scrolling by finger while it plays: forward and back on a track, then back to the start on the ruler.
+        fun slide(d: String, a: Float, b: Float) = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(d)).onFirst().performTouchInput { down(androidx.compose.ui.geometry.Offset(width * a, centerY)); for (i in 1..10) moveTo(androidx.compose.ui.geometry.Offset(width * (a + (b - a) * i / 10), centerY)); up() }
+        fun at(): Double { rule.mainClock.advanceTimeBy(200); return rule.onNode(androidx.compose.ui.test.SemanticsMatcher("clock") { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.any { Regex("\\d:\\d\\d\\.\\d").matches(it.text) } == true }).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text.substringAfter(':').toDouble() }
+        val track = "Song 1, ${Library.song(id)!!.title}"
+        slide(track, 0.05f, 0.27f); val far = at(); slide(track, 0.27f, 0.1f); val near = at(); slide("Timeline", 0.1f, 0f); val start = at()
+        println("emulator facts scroll $far $near $start")
+        assertTrue("scroll on a track: $far $near $start", far in 7.0..11.5 && near in 2.5..5.5 && start < 2.5)
         tap("Pause mix"); rule.waitUntil(10_000) { has("Play mix") }; shot("19-mixer-played")
         rule.waitForIdle(); Thread.sleep(1500)
         val m = com.byso.musicproducer.mix.Mix.from(org.json.JSONObject(File(ctx.filesDir, "mix/mix.json").readText()))
-        assertEquals(2, m.tracks.size); assertTrue("Smart Blend did not run", m.tracks[1].matched)
+        assertEquals(2, m.tracks.size); assertTrue("Smart Blend did not run", m.tracks[1].matched); assertTrue("scrolling moved a song", m.clips.minOf { it.x } == 0L)
         tap("Adjust"); shot("20-adjust"); inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); rule.waitForIdle()
         tap("Export"); shot("21-export"); inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); rule.waitForIdle()
         for (k in com.byso.musicproducer.mix.MixExport.Kind.entries) if (k != com.byso.musicproducer.mix.MixExport.Kind.VIDEO)

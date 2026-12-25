@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -289,7 +290,7 @@ private fun Modifier.fingers(u: MixUi, track: Int?) = pointerInput(u, track) {
 }
 
 @Composable
-private fun Ruler(u: MixUi) = Canvas(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(36.dp).clipToBounds().semantics { contentDescription = "Timeline" }.fingers(u, null)) {
+private fun Ruler(u: MixUi) = Canvas(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(36.dp).systemGestureExclusion().clipToBounds().semantics { contentDescription = "Timeline" }.fingers(u, null)) {
     val sec = u.span / RATE.toDouble()
     val step = listOf(0.1, 0.5, 1.0, 5.0, 10.0, 30.0, 60.0).firstOrNull { sec / it <= 40 } ?: 120.0
     var k = (u.left / RATE / step).toLong()

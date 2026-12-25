@@ -103,8 +103,11 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
 
     /** [edge] is the width of a trim end and [reach] how close a snap is, both as a share of the lane. */
     fun down(t: Int?, x: Float, edge: Float) {
-        from = at(x); x0 = x; left0 = left; moved = false; before = mix; lane = t; grab = null
-        if (t == null) { frame = from; player.seek(from); return }
+        from = at(x); x0 = x; left0 = left; moved = false; before = mix; grab = null
+        // While it plays, a finger on a track scrolls through the music. Songs are moved and trimmed when it's paused.
+        lane = if (player.playing && !cutMode) null else t
+        if (lane == null) { if (t != null) { sel = t; msg = "Slide to the spot you want. Pause to move or trim." }; frame = from; player.seek(from); return }
+        t!!
         sel = t
         if (cutMode) { cut = Triple(t, from, from); return }
         val mine = mix.clips.filter { it.track == t }; val near = (edge * span / 2).toLong()
