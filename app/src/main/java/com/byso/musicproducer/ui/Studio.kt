@@ -1,5 +1,7 @@
 package com.byso.musicproducer.ui
 
+import com.byso.musicproducer.data.Library
+import java.io.File
 import android.annotation.SuppressLint
 import android.util.Base64
 import android.webkit.JavascriptInterface
@@ -50,14 +52,26 @@ internal fun Studio(pad: PaddingValues) {
         object {
             @JavascriptInterface fun read(): String = prefs.getString("loop", "") ?: ""
             @JavascriptInterface fun save(json: String) {
-                if (json.length <= 32000) prefs.edit().putString("loop", json).apply()
+                if (json.length <= 600000) prefs.edit().putString("loop", json).apply()
+            }
+            @JavascriptInterface fun guide(): String {
+                val facts = Library.songs.value.filter { it.rating > 0 }.take(40).mapNotNull {
+                    runCatching { JSONObject(File(Library.dir(it.id), "facts.json").readText()) }.getOrNull()
+                }
+                fun avg(key: String, fallback: Double): Double {
+                    val values = facts.map { it.optDouble(key) }.filter { it.isFinite() }
+                    return if (values.isEmpty()) fallback else values.average()
+                }
+                val words = profile?.loves?.joinToString(" ") { it.title + " " + it.text }.orEmpty()
+                return JSONObject().put("count", facts.size).put("bpm", avg("tempo_bpm", 98.0).coerceIn(55.0,180.0))
+                    .put("bass", avg("bass_share_percent", 60.0)).put("words", words).toString()
             }
             @JavascriptInterface fun profile(): String = profile?.headline ?: "Build My Taste for personalised patterns, or start without a profile."
             @JavascriptInterface fun composeLoop(json: String) {
                 if (json.length < 8192) scope.launch { request = json }
             }
             @JavascriptInterface fun exportLoop(ext: String, encoded: String) {
-                if (encoded.length > 600000 || ext !in listOf("wav","mid")) return
+                if (encoded.length > 2400000 || ext !in listOf("wav","mid")) return
                 val data = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull() ?: return
                 scope.launch {
                     bytes = data
@@ -70,6 +84,7 @@ internal fun Studio(pad: PaddingValues) {
         WebView(context).apply {
             web = this
             settings.javaScriptEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.blockNetworkLoads = true
@@ -94,7 +109,7 @@ internal fun Studio(pad: PaddingValues) {
         fun cancel() { request = null; send("answer", "") }
         AlertDialog(onDismissRequest = { cancel() },
             title = { Text("Generate with " + ai.company + "?") },
-            text = { Text("This sends your current pattern, tempo, density preferences and available My Taste summary to " + ai.company + ". API charges may apply. No audio is sent. Use Vary for free offline changes.") },
+            text = { Text("This sends your current pattern, tempo, learned tune preferences and available My Taste summary to " + ai.company + ". API charges may apply. No audio is sent. Choose Free for offline tunes.") },
             dismissButton = { TextButton(onClick = { cancel() }) { Text("Cancel") } },
             confirmButton = { TextButton(onClick = {
                 request = null
@@ -124,3 +139,4 @@ internal fun Studio(pad: PaddingValues) {
             }) { Text("Generate") } })
     }
 }
+
