@@ -11,7 +11,7 @@ def find(word,tap=True):
    for n in nodes:
     label=n.get('text','')+n.get('content-desc','')
     if label: labels.append(label)
-    if word in label and (not tap or n.get('clickable')=='true'):
+    if word in label:
      print('Found',label,flush=True)
      x,y,u,v=map(int,re.findall(r'\d+',n.get('bounds')))
      if tap: adb('input','tap',(x+u)//2,(y+v)//2)
@@ -20,7 +20,7 @@ def find(word,tap=True):
   except Exception as e: print(e)
  raise Exception('Missing '+word)
 find('Studio')
-find('▶ Generate Tune')
+find('Generate Tune')
 find('four bars',False)
 find('Yes')
 find('Saved tunes (1)',False)
