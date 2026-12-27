@@ -109,7 +109,7 @@ internal fun Studio(pad: PaddingValues) {
         fun cancel() { request = null; send("answer", "") }
         AlertDialog(onDismissRequest = { cancel() },
             title = { Text("Generate with " + ai.company + "?") },
-            text = { Text("This sends your current pattern, tempo, learned tune preferences and available My Taste summary to " + ai.company + ". API charges may apply. No audio is sent. Choose Free for offline tunes.") },
+            text = { Text("This sends your current pattern, instruments, genre, tempo, learned tune preferences and available My Taste summary to " + ai.company + ". API charges may apply. No audio is sent. Choose Free for offline tunes.") },
             dismissButton = { TextButton(onClick = { cancel() }) { Text("Cancel") } },
             confirmButton = { TextButton(onClick = {
                 request = null
@@ -119,7 +119,7 @@ internal fun Studio(pad: PaddingValues) {
                             val key = Keys.get(ctx.applicationContext, ai) ?: error("Missing key")
                             val schema = JSONObject("""{"type":"object","properties":{"pattern":{"type":"string"}},"required":["pattern"],"additionalProperties":false}""")
                             val prompt = """
-                                Write an original one-bar groove in C minor. Tracks 0..5 are kick, snare, hats, 808, keys, lead.
+                                Write an original one-bar groove in C minor. Use the requested genre and instruments. Tracks 0..5 are kick, snare, percussion, bass, accompaniment and lead.
                                 Input parts are MIDI notes with 0 for rests. Density is desired hits per bar.
                                 Return ONLY requested ids in order as rows separated by | in the pattern string.
                                 Each row has exactly 16 comma-separated integers. Use 0 for rest, 1 for drum hit.
