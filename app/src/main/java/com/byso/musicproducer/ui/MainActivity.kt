@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -92,9 +93,9 @@ private fun Root() {
         containerColor = C.Bg, contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             if (song == null) NavigationBar(containerColor = C.White) {
-                listOf("My Songs" to Icons.Filled.PlayArrow, "My Taste" to Icons.Filled.Star, "Inspiration" to Icons.Filled.Favorite, "Settings" to Icons.Filled.Settings).forEachIndexed { i, (label, icon) ->
+                listOf("My Songs" to Icons.Filled.PlayArrow, "My Taste" to Icons.Filled.Star, "Inspiration" to Icons.Filled.Favorite, "Studio" to Icons.Filled.Add, "Settings" to Icons.Filled.Settings).forEachIndexed { i, (label, icon) ->
                     NavigationBarItem(
-                        selected = tab == i, onClick = { tab = i; diag = false }, icon = { Icon(icon, null) }, label = { Text(label, fontWeight = FontWeight.Bold) },
+                        selected = tab == i, onClick = { tab = i; diag = false }, icon = { Icon(icon, null) }, label = { Text(label, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = C.White, indicatorColor = C.Coral, selectedTextColor = C.Coral,
                             unselectedIconColor = C.Muted, unselectedTextColor = C.Muted,
@@ -111,6 +112,7 @@ private fun Root() {
                     tab == 0 -> SongsScreen(songs, pad) { open = it }
                     tab == 1 -> TasteScreen(pad)
                     tab == 2 -> InspirationScreen(pad)
+                    tab == 3 -> Studio(pad)
                     diag -> { BackHandler { diag = false }; DiagScreen(pad) { diag = false } }
                     else -> SettingsScreen(pad) { diag = true }
                 }
