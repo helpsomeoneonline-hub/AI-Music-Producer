@@ -1,7 +1,7 @@
 name: Studio APK
 on:
   push:
-    branches: [ tune-discovery ]
+    branches: [ tune-instruments ]
 permissions:
   contents: write
 jobs:
@@ -19,7 +19,7 @@ jobs:
           SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
         run: |
           test -n "$SIGNING_BUNDLE"
-          export GITHUB_RUN_NUMBER=28
+          export GITHUB_RUN_NUMBER=29
           printf '%s' "$SIGNING_BUNDLE" > "$RUNNER_TEMP/b.json"
           jq -r .keystore "$RUNNER_TEMP/b.json" | base64 -d > "$RUNNER_TEMP/release.jks"
           export SIGNING_STORE_FILE="$RUNNER_TEMP/release.jks"
@@ -45,7 +45,7 @@ jobs:
           cp out/AI-Music-Producer.apk studio.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/aapt" dump badging old.apk | grep "^package:.*versionCode='27'"
-          "$BT/aapt" dump badging studio.apk | grep "^package:.*versionCode='28'"
+          "$BT/aapt" dump badging studio.apk | grep "^package:.*versionCode='29'"
           unzip -p studio.apk assets/Studio.html | cmp - app/src/main/assets/Studio.html
       - name: Allow emulator acceleration
         run: |
@@ -61,7 +61,7 @@ jobs:
             adb shell getprop ro.product.cpu.abilist
             adb install old.apk
             adb install -r studio.apk
-            adb shell dumpsys package com.byso.musicproducer | grep 'versionCode=28'
+            adb shell dumpsys package com.byso.musicproducer | grep 'versionCode=29'
             adb shell am start -W -n com.byso.musicproducer/.ui.MainActivity
             sleep 10
             adb shell uiautomator dump /sdcard/ui.xml
@@ -76,9 +76,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          file=AI-Music-Producer-Studio-0.2.28.apk
+          file=AI-Music-Producer-Studio-0.2.29.apk
           cp studio.apk "$file"
-          gh release create v0.2.28-studio "$file" --target "$GITHUB_SHA" --title "AI Music Producer Studio 0.2.28" --notes "Tune discovery, four-bar playback, saved favourites and offline feedback. ARM64. Optional AI uses keys in Settings." --latest=false
-          curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.2.28-studio/$file" -o downloaded.apk
+          gh release create v0.2.29-studio "$file" --target "$GITHUB_SHA" --title "AI Music Producer Studio 0.2.29" --notes "34 synthesized sounds, genre presets, tune discovery, four-bar playback, saved favourites and offline feedback. ARM64. Optional AI uses keys in Settings." --latest=false
+          curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.2.29-studio/$file" -o downloaded.apk
           cmp studio.apk downloaded.apk
 
