@@ -1,0 +1,41 @@
+name: Verify Studio install and upgrade
+on:
+  push:
+    branches: [studio-sequencer]
+    paths: ['.github/workflows/check-install.yml']
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Verify released packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download v0.2.17-studio -p AI-Music-Producer.apk -O studio.apk
+          echo 'b4d4a4649fd075d87080776225b345528af8503e17f76d3dfec17fc2a0cf1202  studio.apk' | sha256sum -c -
+          gh release download v0.2.16 -p AI-Music-Producer.apk -O old.apk || rm -f old.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for f in *.apk; do
+            "$BT/apksigner" verify --print-certs "$f" | grep 'certificate SHA-256'
+            "$BT/aapt" dump badging "$f" | grep -E '^package:|^native-code:'
+          done
+      - name: Allow emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb shell getprop ro.product.cpu.abilist
+            adb install studio.apk
+            adb shell dumpsys package com.byso.musicproducer | grep versionCode
+            adb uninstall com.byso.musicproducer
+            if [ -f old.apk ]; then adb install old.apk && adb install -r studio.apk && adb shell dumpsys package com.byso.musicproducer | grep versionCode; fi
