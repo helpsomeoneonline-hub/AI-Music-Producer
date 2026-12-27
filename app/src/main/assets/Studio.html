@@ -4,9 +4,9 @@
 #discover{background:#242138;color:white;margin-top:6px}#discover small{color:#d3cde1}#generate{background:#66e3c4;flex:1;font-size:17px}#discover button,#discover select{color:#242138}#discover .row{margin:7px 0}#discover button{flex:auto}#like{background:#ff947e}#discover summary{cursor:pointer;font-weight:600;padding:8px 0}#collection{max-height:250px;overflow:auto}#collection button{font-size:13px;padding:6px}#bars button{min-height:34px;padding:6px}#bars{margin-top:6px}
 </style></head><body>
 <header><h1>Studio</h1><button id="play">▶ Play</button></header>
-<small id="status" role="status">Choose a mode and tap Generate Tune</small>
+<small id="status" role="status">Choose a mode to get started</small>
 <article id="discover"><div class="row"><b>Tune discovery</b><select id="mode" aria-label="Generator mode" style="margin-left:auto"><option value="free">Free · offline</option><option value="ai">AI · paid API</option></select></div>
-<small id="guide"></small>
+<label>Genre<select id="genre" style="width:100%;margin:4px 0 8px"></select></label><small id="guide"></small>
 <div class="row"><button id="generate">▶ Generate Tune</button></div>
 <div class="row"><button id="like">Yes · keep</button><button id="skip">No · next</button><button id="star">☆ Favourite</button></div>
 <div class="row"><button id="similar">Generate Similar</button></div>
@@ -14,12 +14,12 @@
 <article><div class="row"><label>Tempo · <span id="tempo"></span> BPM<input id="bpm" type="range" min="55" max="180"></label><label>Swing · <span id="swingVal"></span>%<input id="swing" type="range" min="0" max="60"></label></div>
 <div class="row"><button id="vary">Vary beat</button><button id="undo">Undo</button></div></article>
 <article class="dark"><div class="row"><button id="steps">Steps</button><button id="roll">Piano roll</button><select id="part" style="color:#29243a" aria-label="Track"></select></div>
-<div id="bars" class="row"></div><div id="grid"></div><small style="color:#d0c9e0">Tap squares to edit. Swipe across for all 16 steps.</small>
+<label>Instrument<select id="sound" style="display:block;color:#242138;width:100%;margin:6px 0"></select></label><div id="bars" class="row"></div><div id="grid"></div><small style="color:#d0c9e0">Tap squares to edit. Swipe across for all 16 steps.</small>
 <div id="mix" class="row"><button id="mute">Mute</button><button id="lock">Lock</button><button id="change">Vary part</button><button id="clear">Clear part</button></div>
 <div class="row"><label>Level<input type="range" id="vol" min="0" max="100"></label><label>Echo<input type="range" id="echo" min="0" max="65"></label><label>Reverb<input type="range" id="room" min="0" max="60"></label></div></article>
 <article id="aiCard" hidden><b>Compose with AI</b><p id="profile"></p><div class="row"><button id="one">AI part</button><button id="all">AI beat</button></div></article>
 <article><div class="row"><b>Export</b><button id="wav">WAV loop</button><button id="midi">MIDI</button><button id="restore">Previous favourite</button></div></article>
-<footer>Vary uses offline patterns. Yes saves a tune. No skips to a new one without deleting saved tunes. Votes shape tempo, swing, bass level, pitch and rhythm. Tap a track name to lock it with Lock. Locks protect tracks during generation. MIDI carries notes, tempo and swing. WAV includes the mix and effects.</footer>
+<footer>Vary uses offline patterns. Yes saves a tune. No skips to a new one without deleting saved tunes. Votes shape tempo, swing, bass level, pitch and rhythm. Pick a track, choose its instrument, then tap Lock to keep it. Sounds are synthesized. Choose a genre before generating to set the band and groove. Locks protect tracks during generation. MIDI carries notes, tempo and swing. WAV includes the mix and effects.</footer>
 <script>
 'use strict'
 const $=id=>document.getElementById(id),names=['Kick','Snare','Hats','808','Keys','Lead'],notes=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'],base=[36,38,42,36,60,72],range=n=>Array.from({length:n},(_,i)=>i)
@@ -53,7 +53,84 @@ if(state.lastGuide&&taste.count&&JSON.stringify(taste)!==JSON.stringify(state.la
 state.lastGuide=taste
 state.kept=state.kept||[]
 if(!state.counter){state.counter=1;if(state.fav){state.kept.push({id:state.counter++,tune:copy(state.fav),star:true});state.fav=null}}
-const soundKey=t=>JSON.stringify([t.bpm,t.swing,t.parts.map(p=>[p.seq,p.v,p.echo,p.room,p.mute])])
+// Drum entries use GM percussion numbers. Pitched entries use GM programs.
+const pitched={'Keys':0,'Lead synth':80,'Grand piano':0,'Electric piano':4,'Organ':16,'Acoustic guitar':25,'Clean electric':27,'Distorted guitar':30,'Muted guitar':28,'Strings':48,'Warm pad':89,'Flute':73,'Brass':61,'Steelpan':114,'Marimba':12,'Bell':10}
+const banks=[{'Kick':36,'Rock kick':35,'Sub kick':36,'Tight kick':35},{'Snare':38,'Clap':39,'Rim':37,'Rock snare':40},{'Hats':42,'Open hat':46,'Shaker':70,'Ride':51,'Conga':64},{'808':38,'Finger bass':33,'Synth bass':39,'Upright bass':32,'Pick bass':34},pitched,pitched]
+const defaults=['Kick','Snare','Hats','808','Keys','Lead synth']
+const voice=i=>song.parts[i].voice||defaults[i]
+const styles={
+ 'My taste':null,
+ 'Alternative':[112,4,[0,6,8,11],[4,12],[1,3,3,1,5,6]],
+ 'Rock':[136,0,[0,2,8,10],[4,12],[1,3,3,4,7,6]],
+ 'Hip-hop':[94,20,[0,7,10],[4,12],[0,0,0,0,3,15]],
+ 'Trap':[142,8,[0,7,13],[8],[2,1,0,0,10,15]],
+ 'R&B':[84,25,[0,6,11],[4,12],[3,2,2,1,3,5]],
+ 'Pop':[116,4,[0,4,8,12],[4,12],[3,1,0,2,2,1]],
+ 'Country':[104,14,[0,8],[4,12],[1,2,2,3,5,2]],
+ 'Soca':[128,6,[0,4,8,12],[3,6,11,14],[3,1,4,2,12,13]],
+ 'Reggae':[80,16,[8],[8],[0,2,0,1,4,6]],
+ 'Dancehall':[100,14,[0,6,10],[3,11],[2,2,2,0,9,14]],
+ 'House':[124,0,[0,4,8,12],[4,12],[0,1,1,2,3,9]]
+}
+function chooseStyle(){
+ let genre=$('genre').value,g=styles[genre]
+ edit(()=>{
+  song.genre=genre
+  if(!song.parts.some(p=>p.lock)){song.bpm=g?g[0]:Math.round(prefs.tempo);song.swing=g?g[1]:Math.round(prefs.swing)}
+  song.parts.forEach((p,i)=>{if(!p.lock)p.voice=g?Object.keys(banks[i])[g[4][i]]:defaults[i]})
+ })
+ message('Sounds selected · Generate Tune for a new rhythm')
+}
+for(let g of Object.keys(styles))$('genre').add(new Option(g,g))
+$('genre').onchange=chooseStyle
+$('sound').onchange=()=>{let v=$('sound').value;edit(()=>song.parts[track].voice=v);message(v+' · notes kept')}
+function soundControls(){
+ $('genre').value=song.genre||'My taste'
+ let bank=$('sound');bank.innerHTML=''
+ for(let v of Object.keys(banks[track]))bank.add(new Option(v,v))
+ bank.value=voice(track);bank.disabled=song.parts[track].lock
+}
+function oscillator(v){
+ const S=Math.sin,E=Math.exp,T=Math.tanh
+ switch(v){
+ case 'Kick':return (t,w,r)=>S(320*t+15*(1-E(-48*t)))*E(-14*t)
+ case 'Rock kick':return (t,w,r)=>T(2*S(370*t+12*(1-E(-90*t))))*E(-18*t)+r*E(-170*t)
+ case 'Sub kick':return t=>S(268*t+9*(1-E(-80*t)))*E(-8*t)
+ case 'Tight kick':return t=>S(430*t+20*(1-E(-70*t)))*E(-30*t)
+ case 'Snare':return (t,w,r)=>(r*.75+.25*S(1180*t))*E(-23*t)
+ case 'Clap':return (t,w,r)=>r*(t<.034?E(-165*(t%.011)):E(-27*(t-.034)))
+ case 'Rim':return t=>(S(t*3200)+.6*S(t*4510))*E(-58*t)
+ case 'Rock snare':return (t,w,r)=>.6*S(t*1320)*E(-24*t)+r*E(-13*t)
+ case 'Hats':return (t,w,r)=>r*E(-65*t)
+ case 'Open hat':return (t,w,r)=>r*E(-14*t)*(.6+.4*S(20100*t))
+ case 'Shaker':return (t,w,r)=>r*Math.min(1,t*50)*E(-28*t)
+ case 'Ride':return (t,w,r)=>(.24*S(18030*t)+.16*S(27630*t)+.32*r)*E(-7*t)
+ case 'Conga':return t=>S(t*1300+3*(1-E(-80*t)))*E(-18*t)
+ case '808':return (t,w)=>T(1.6*S(w))*E(-5*t)
+ case 'Finger bass':return (t,w)=>(S(w)+.36*S(2*w)+.2*S(3*w)*E(-20*t))*E(-6*t)
+ case 'Synth bass':return (t,w)=>T(2*S(w+.6*S(w)))*E(-4*t)
+ case 'Upright bass':return (t,w,r)=>(S(w)+.45*S(w*2.01)+.18*r*E(-50*t))*E(-8*t)
+ case 'Pick bass':return (t,w)=>(S(w)+.4*S(3*w)+.24*S(6*w)*E(-12*t))*E(-7*t)
+ case 'Keys':return (t,w)=>(.7*S(w)+.3*S(2*w))*E(-9*t)
+ case 'Grand piano':return (t,w)=>(.52*S(w)+.24*S(1.001*w)+.32*S(2.001*w)*E(-4*t)+.2*S(3.005*w)*E(-9*t)+.1*S(5.01*w)*E(-28*t))*E(-4*t)
+ case 'Electric piano':return (t,w)=>.85*S(w+1.6*E(-9*t)*S(w*2))*E(-4*t)
+ case 'Organ':return (t,w)=>(.5*S(w)+.25*S(2*w)+.2*S(3*w)+.1*S(4*w))*E(-2*t)
+ case 'Acoustic guitar':return (t,w,r)=>(.62*S(w)+.45*S(w*2.002)+.25*S(w*3)*E(-7*t)+(.4*r+.25*S(w*6))*E(-55*t))*E(-6*t)
+ case 'Clean electric':return (t,w)=>.8*S(w+.65*S(2*w)*E(-4*t)+.1*S(32*t))*E(-4*t)
+ case 'Distorted guitar':return (t,w)=>.64*T(4*(S(w)+.48*S(w*1.498)+.21*S(2*w)))*E(-3*t)
+ case 'Muted guitar':return (t,w,r)=>T(1.7*S(w)+.7*S(3*w)+r*E(-80*t))*E(-18*t)
+ case 'Strings':return (t,w)=>Math.min(1,t*13)*(.45*S(w+.14*S(t*31))+.35*S(.995*w)+.2*S(2*w)+.12*S(3*w))*E(-2*t)
+ case 'Warm pad':return (t,w)=>Math.min(1,t*8)*(.45*S(w)+.3*S(1.004*w)+.2*S(w*1.5))*E(-2*t)
+ case 'Flute':return (t,w,r)=>Math.min(1,t*35)*(.8*S(w+.12*S(t*35))+.06*r)*E(-4*t)
+ case 'Brass':return (t,w)=>Math.min(1,t*32)*T(1.8*S(w)+.7*S(2*w)+.3*S(3*w))*E(-4*t)
+ case 'Steelpan':return (t,w)=>(.68*S(w)+.32*S(w*2.014)+.24*S(w*3.01)*E(-14*t))*E(-6*t)
+ case 'Marimba':return (t,w)=>(S(w)+.45*S(4*w)*E(-22*t))*E(-12*t)
+ case 'Bell':return (t,w)=>(.68*S(w)+.3*S(2.71*w)+.18*S(5.1*w))*E(-4*t)
+ default:return (t,w)=>S(w+.65*S(2*w))*E(-12*t)
+ }
+}
+
+const soundKey=t=>JSON.stringify([t.bpm,t.swing,t.parts.map(p=>[p.seq,p.v,p.echo,p.room,p.mute,p.voice])])
 function current(){let key=soundKey(song);return state.kept.find(t=>soundKey(t.tune)===key)}
 function discovery(){
  let item=current()
@@ -96,7 +173,11 @@ function keep(star){
 const scale=[0,2,3,5,7,8,10,12]
 function phrase(i){
  let a=Array(16).fill(0),fixed=[[0],[4,12],[0,8],[0],[0],[0]][i]
- let count=clamp(Math.round(state.target[i]+pick([-1,0,0,1])),Math.max(fixed.length,i===5?3:1),15)
+ let style=styles[song.genre]
+ if(style&&i<2)fixed=style[2+i]
+ if(style&&i===2)fixed=song.genre==='House'?[2,6,10,14]:[0,2,4,6,8,10,12,14]
+ if(style&&i===4&&['Reggae','Soca'].includes(song.genre))fixed=[2,6,10,14]
+ let count=clamp(Math.round(style&&i<2?fixed.length+pick([0,0,1]):state.target[i]+pick([-1,0,0,1])),Math.max(fixed.length,i===5?3:1),15)
  let indices=range(16).map(j=>({j,w:Math.random()+(fixed.includes(j)?3:0)+(j%2?prefs.offbeat:1-prefs.offbeat)*.7+(i===3&&song.parts[0].seq[j]?1:0)})).sort((a,b)=>b.w-a.w).slice(0,count).map(x=>x.j).sort((a,b)=>a-b)
  let tone=clamp(Math.round(prefs.height/2)+pick([-1,0,1]),0,6)
  for(let j of indices){
@@ -127,8 +208,8 @@ function make(similar){
  bar=0
  edit(()=>{
   if(!similar&&!song.parts.some(p=>p.lock)){
-   song.bpm=clamp(Math.round(prefs.tempo+pick([-14,-8,-4,0,4,8,14])),55,180)
-   song.swing=clamp(Math.round(prefs.swing+pick([-6,0,6])),0,60)
+   let style=styles[song.genre];song.bpm=clamp(Math.round(style?style[0]+pick([-5,0,5]):prefs.tempo+pick([-14,-8,-4,0,4,8,14])),55,180)
+   song.swing=clamp(Math.round((style?style[1]:prefs.swing)+pick([-6,0,6])),0,60)
   }
   song.parts.forEach((p,i)=>{
    if(p.lock){if(p.seq.length===16)p.seq=Array(4).fill(p.seq).flat();return}
@@ -149,7 +230,7 @@ $('like').onclick=()=>keep(false)
 $('skip').onclick=()=>{if(pending)return;if(song.parts.every(p=>p.lock))return message('Unlock an instrument first');learn(false);save();draw();make(false)}
 $('mode').onchange=()=>{mode=$('mode').value;message(mode==='ai'?'AI asks before each paid request':'Free · runs on this device')}
 function draw(){
- discovery()
+ discovery();soundControls()
  let p=song.parts[track],g=$('grid'),x=g.scrollLeft,y=g.scrollTop
  $('part').value=track;$('steps').className=roll?'':'on';$('roll').className=roll?'on':''
  $('undo').disabled=!history.length;$('restore').hidden=!state.fav
@@ -180,17 +261,13 @@ function render(){
  let step=sr*15/song.bpm,N=Math.round(size()*step),mix=new Float32Array(N)
  song.parts.forEach((p,i)=>{
  if(p.mute||!p.v)return
- let dry=new Float32Array(N),seed=31
+ let dry=new Float32Array(N),seed=31,timbre=voice(i),osc=oscillator(timbre)
  p.seq.forEach((m,j)=>{
  if(!m)return
- let start=Math.round(stepTime(j)*step),freq=440*2**((m-69)/12),len=Math.round(sr*[.32,.18,.07,.37,.38,.18][i])
+ let start=Math.round(stepTime(j)*step),freq=440*2**((m-69)/12),len=Math.round(sr*[.38,.26,.32,.49,.64,.55][i])
  for(let k=0;k<len;k++){
  let t=k/sr,w=2*Math.PI*freq*t,noise=((seed=Math.imul(1664525,seed)+1013904223|0)/2147483648)
- let v=i===0?Math.sin(320*t+15*(1-Math.exp(-48*t)))*Math.exp(-14*t):
- i===1?(noise*.75+.25*Math.sin(1180*t))*Math.exp(-23*t):
- i===2?noise*Math.exp(-65*t):
- i===3?Math.tanh(1.6*Math.sin(w))*Math.exp(-5*t):
- i===4?(.7*Math.sin(w)+.3*Math.sin(2*w))*Math.exp(-9*t):Math.sin(w+.65*Math.sin(2*w))*Math.exp(-12*t)
+ let v=osc(t,w,noise)
  dry[(start+k)%N]+=v*p.v/100*Math.min(1,(len-k)/250,k/45)
  }
  })
@@ -214,8 +291,8 @@ function wav(){
  samples.forEach((v,i)=>d.setInt16(44+2*i,Math.round(v*32767),true));return u
 }
 function midi(){
- let tempo=Math.round(60000000/song.bpm),body=[0,255,81,3,tempo>>16,tempo>>8&255,tempo&255,0,192,38,0,193,0,0,194,80],events=[]
- song.parts.forEach((p,i)=>{if(p.mute||!p.v)return;p.seq.forEach((m,j)=>{if(!m)return;let ch=i<3?9:i-3,t=Math.round(stepTime(j)*120);events.push([t,144+ch,m,Math.round(p.v*1.27)],[Math.min(t+100,Math.round(stepTime(j+1)*120)-1),128+ch,m,0])})})
+ let tempo=Math.round(60000000/song.bpm),body=[0,255,81,3,tempo>>16,tempo>>8&255,tempo&255,0,192,banks[3][voice(3)],0,193,banks[4][voice(4)],0,194,banks[5][voice(5)]],events=[]
+ song.parts.forEach((p,i)=>{if(p.mute||!p.v)return;p.seq.forEach((m,j)=>{if(!m)return;if(i<3)m=banks[i][voice(i)];let ch=i<3?9:i-3,t=Math.round(stepTime(j)*120);events.push([t,144+ch,m,Math.round(p.v*1.27)],[Math.min(t+100,Math.round(stepTime(j+1)*120)-1),128+ch,m,0])})})
  let last=0;function delta(t){let n=t-last;last=t;if(n>=128)body.push(128|(n>>7));body.push(n&127)}
  events.sort((a,b)=>a[0]-b[0]).forEach(([t,...e])=>{delta(t);body.push(...e)});delta(size()*120);body.push(255,47,0)
  return Uint8Array.from([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,0,0,body.length>>8,body.length&255,...body])
@@ -229,7 +306,7 @@ function requestAI(all,tune=false,similar=false){
  if(pending)return
  let ids=range(6).filter(i=>!song.parts[i].lock&&(all||track===i))
  if(!ids.length)return message('Unlock a track first')
- pending={ids,revision,tune,similar};message('Waiting for AI…');native.composeLoop(JSON.stringify({ids,bpm:song.bpm,parts:song.parts.map(p=>p.seq.slice(0,16)),density:state.target,learned:prefs,goal:similar?"keep the motif and change a few notes":"fresh tune"}))
+ pending={ids,revision,tune,similar};message('Waiting for AI…');native.composeLoop(JSON.stringify({ids,bpm:song.bpm,parts:song.parts.map(p=>p.seq.slice(0,16)),genre:song.genre||"My taste",instruments:range(6).map(voice),density:state.target,learned:prefs,goal:similar?"keep the motif and change a few notes":"fresh tune"}))
 }
 function answer(result){
  let old=pending;pending=null;if(!old)return
