@@ -1,0 +1,26 @@
+name: Publish verified Studio 0.2.17 APK
+on:
+  push:
+    branches: [studio-sequencer]
+    paths: ['.github/workflows/publish-studio-017.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish and verify public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          gh run download 52073113094 -n Studio
+          file=AI-Music-Producer.apk
+          hash=b4d4a4649fd075d87080776225b345528af8503e17f76d3dfec17fc2a0cf1202
+          echo "$hash  $file" | sha256sum -c -
+          tag=v0.2.17-studio
+          gh release create "$tag" "$file" --target c0235c34a3b176eabbda503ef355561d28416844 --title "AI Music Producer Studio 0.2.17" --notes "Android ARM64. Studio sequencer, piano roll and WAV/MIDI export. Optional AI requires your own key." --latest=false
+          curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GH_REPO/releases/download/$tag/$file" -o downloaded.apk
+          echo "$hash  downloaded.apk" | sha256sum -c -
