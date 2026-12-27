@@ -1,18 +1,25 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:"><title>Producer • Studio</title>
 <style>
 *{box-sizing:border-box}body{background:#f6f4ef;color:#242033;font:15px system-ui;margin:auto;max-width:840px;padding:12px}h1{margin:0;letter-spacing:-1px;font-size:26px}header,.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}header{justify-content:space-between}small,footer{color:#686278;font-size:13px}button,select{font:600 14px system-ui;min-height:41px;border:0;border-radius:11px;color:inherit;background:#ebe8f0;padding:8px 11px;touch-action:manipulation}button:disabled{opacity:.42}button:active{transform:scale(.96)}.on,#play{background:#fe705d;color:#251a20}article{border-radius:18px;background:white;padding:12px;margin:12px 0;box-shadow:0 2px 7px #2723340a}.dark{background:#242138;color:white}.dark button{background:#403c55;color:white}.dark button.on{background:#ff7864;color:#211727}label{display:block;font-size:13px;font-weight:600;flex:1;min-width:110px}input{width:100%;accent-color:#fd725e;margin:10px 0}#grid{overflow:auto;margin:10px -6px;max-height:54vh}#grid>div{display:grid;grid-template-columns:67px repeat(16,minmax(34px,1fr));gap:3px;margin:3px 0}#grid button{border-radius:6px;padding:0;min-height:35px;font-size:12px}#grid button:first-child{position:sticky;left:0;z-index:1;background:#353147}#grid .alt{background:#524d69}#grid button.hit{background:#67dfc4;color:#191430}#grid button.sel{color:#ff907f}#grid .cursor{outline:2px solid white;outline-offset:-2px}#grid .ticks button{min-height:24px;color:#d3cde1}#grid .ticks{position:sticky;top:0;z-index:2;background:#242138}#status{display:block;min-height:20px;margin:6px 0}footer{line-height:1.5}#mix{margin-top:10px}b{font-weight:700}#play{min-width:84px}
+#discover{background:#242138;color:white;margin-top:6px}#discover small{color:#d3cde1}#generate{background:#66e3c4;flex:1;font-size:17px}#discover button,#discover select{color:#242138}#discover .row{margin:7px 0}#discover button{flex:auto}#like{background:#ff947e}#discover summary{cursor:pointer;font-weight:600;padding:8px 0}#collection{max-height:250px;overflow:auto}#collection button{font-size:13px;padding:6px}#bars button{min-height:34px;padding:6px}#bars{margin-top:6px}
 </style></head><body>
 <header><h1>Studio</h1><button id="play">▶ Play</button></header>
-<small id="status" role="status">Ready · one bar in 4/4</small>
+<small id="status" role="status">Choose a mode and tap Generate Tune</small>
+<article id="discover"><div class="row"><b>Tune discovery</b><select id="mode" aria-label="Generator mode" style="margin-left:auto"><option value="free">Free · offline</option><option value="ai">AI · paid API</option></select></div>
+<small id="guide"></small>
+<div class="row"><button id="generate">▶ Generate Tune</button></div>
+<div class="row"><button id="like">Yes · keep</button><button id="skip">No · next</button><button id="star">☆ Favourite</button></div>
+<div class="row"><button id="similar">Generate Similar</button></div>
+<details id="library"><summary id="shelf">Saved tunes</summary><div id="collection"></div></details></article>
 <article><div class="row"><label>Tempo · <span id="tempo"></span> BPM<input id="bpm" type="range" min="55" max="180"></label><label>Swing · <span id="swingVal"></span>%<input id="swing" type="range" min="0" max="60"></label></div>
-<div class="row"><button id="vary">Vary beat</button><button id="undo">Undo</button><button id="like">Like</button><button id="skip">Dislike</button></div></article>
+<div class="row"><button id="vary">Vary beat</button><button id="undo">Undo</button></div></article>
 <article class="dark"><div class="row"><button id="steps">Steps</button><button id="roll">Piano roll</button><select id="part" style="color:#29243a" aria-label="Track"></select></div>
-<div id="grid"></div><small style="color:#d0c9e0">Tap squares to edit. Swipe across for all 16 steps.</small>
+<div id="bars" class="row"></div><div id="grid"></div><small style="color:#d0c9e0">Tap squares to edit. Swipe across for all 16 steps.</small>
 <div id="mix" class="row"><button id="mute">Mute</button><button id="lock">Lock</button><button id="change">Vary part</button><button id="clear">Clear part</button></div>
 <div class="row"><label>Level<input type="range" id="vol" min="0" max="100"></label><label>Echo<input type="range" id="echo" min="0" max="65"></label><label>Reverb<input type="range" id="room" min="0" max="60"></label></div></article>
 <article id="aiCard" hidden><b>Compose with AI</b><p id="profile"></p><div class="row"><button id="one">AI part</button><button id="all">AI beat</button></div></article>
-<article><div class="row"><b>Export</b><button id="wav">WAV loop</button><button id="midi">MIDI</button><button id="restore">Load liked</button></div></article>
-<footer>Vary uses offline patterns. Likes save a favourite and teach the generator how busy each part should be. Dislikes steer it away from that density. Locks protect tracks during generation. MIDI carries notes, tempo and swing. WAV includes the mix and effects.</footer>
+<article><div class="row"><b>Export</b><button id="wav">WAV loop</button><button id="midi">MIDI</button><button id="restore">Previous favourite</button></div></article>
+<footer>Vary uses offline patterns. Yes saves a tune. No skips to a new one without deleting saved tunes. Votes shape tempo, swing, bass level, pitch and rhythm. Tap a track name to lock it with Lock. Locks protect tracks during generation. MIDI carries notes, tempo and swing. WAV includes the mix and effects.</footer>
 <script>
 'use strict'
 const $=id=>document.getElementById(id),names=['Kick','Snare','Hats','808','Keys','Lead'],notes=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'],base=[36,38,42,36,60,72],range=n=>Array.from({length:n},(_,i)=>i)
@@ -28,18 +35,124 @@ function vary(i){
  let p=song.parts[i];if(p.lock)return
  let count=Math.max(1,Math.min(15,Math.round(state.target[i]+Math.random()*3-1.5)))
  let order=range(16).map(j=>({j,score:Math.random()+(i===1?[4,12].includes(j)?1:0:i===0&&j===0?1:j%2===0?.32:0)})).sort((a,b)=>b.score-a.score)
- p.seq=Array(16).fill(0)
+ let length=size();p.seq=Array(16).fill(0)
  for(let {j} of order.slice(0,count))p.seq[j]=base[i]+(i<3?0:[0,2,3,5,7,10,12][Math.floor(Math.random()*7)])
+ if(length===64)p.seq=expand(i,p.seq)
 }
-function rate(like){
- song.parts.forEach((p,i)=>{if(p.lock)return;let n=p.seq.filter(Boolean).length,t=state.target[i];state.target[i]=Math.max(1,Math.min(15,like?t*.55+n*.45:t+(n>=t?-1:1)))})
- if(like)state.fav=copy(song)
- save();draw();message(like?'Favourite saved · preferences updated':'Preferences updated · try Vary beat')
+const clamp=(x,l,h)=>Math.min(h,Math.max(l,x)),pick=a=>a[Math.floor(Math.random()*a.length)]
+let bar=0,mode='free'
+const size=()=>song.parts[0].seq.length
+let taste={count:0,bpm:98,bass:60,words:''}
+if(native&&native.guide)Object.assign(taste,JSON.parse(native.guide()))
+const words=taste.words.toLowerCase()
+let prefs=state.learn||(state.learn={tempo:taste.bpm,bass:clamp(42+Math.round(taste.bass*.5)+(/808|bass.heavy|deep bass/.test(words)?8:0),40,94),swing:/swing|shuffle/.test(words)?28:10,height:6,offbeat:/syncop|bounce/.test(words)?.46:.3,yes:0,no:0})
+if(state.lastGuide&&taste.count&&JSON.stringify(taste)!==JSON.stringify(state.lastGuide)){
+ prefs.tempo=.6*prefs.tempo+.4*taste.bpm
+ prefs.bass=clamp(.6*prefs.bass+.4*(42+taste.bass*.5),25,95)
 }
+state.lastGuide=taste
+state.kept=state.kept||[]
+if(!state.counter){state.counter=1;if(state.fav){state.kept.push({id:state.counter++,tune:copy(state.fav),star:true});state.fav=null}}
+const soundKey=t=>JSON.stringify([t.bpm,t.swing,t.parts.map(p=>[p.seq,p.v,p.echo,p.room,p.mute])])
+function current(){let key=soundKey(song);return state.kept.find(t=>soundKey(t.tune)===key)}
+function discovery(){
+ let item=current()
+ $('star').textContent=item&&item.star?'★ Favourite':'☆ Favourite'
+ $('like').textContent=item?'✓ Saved':'Yes · keep'
+ $('like').disabled=!!item
+ $('guide').textContent=(taste.count?taste.count+' liked songs measured · ':'')+prefs.yes+' yes · '+prefs.no+' no · '+Math.round(prefs.tempo)+' BPM target'
+ $('shelf').textContent='Saved tunes ('+state.kept.length+')'
+ let box=$('collection');box.innerHTML=''
+ for(let t of [...state.kept].sort((a,b)=>Number(b.star)-Number(a.star)||b.id-a.id)){
+  let row=document.createElement('div');row.className='row'
+  function add(title,action){let b=document.createElement('button');b.textContent=title;b.onclick=action;row.appendChild(b)}
+  add('▶ Tune '+t.id+' · '+t.tune.bpm+' BPM',()=>{bar=0;edit(()=>state.song=song=copy(t.tune));if(!src)start();$('library').open=false;message('Playing tune '+t.id)})
+  add(t.star?'★':'☆',()=>{t.star=!t.star;save();draw()})
+  add('Remove',()=>{if(!confirmRemove(t))return;state.kept=state.kept.filter(v=>v!==t);save();draw()})
+  box.appendChild(row)
+ }
+ $('bars').innerHTML='';bar=Math.min(bar,size()/16-1)
+ if(size()>16)for(let n=0;n<4;n++){let b=document.createElement('button');b.textContent='Bar '+(n+1);b.className=bar===n?'on':'';b.onclick=()=>{bar=n;draw()};$('bars').appendChild(b)}
+}
+let removing=null
+function confirmRemove(t){if(removing===t.id){removing=null;return true}removing=t.id;message('Tap Remove again to delete tune '+t.id);return false}
+function learn(yes){
+ const lead=song.parts[5].seq.filter(Boolean),observed={tempo:song.bpm,bass:song.parts[3].v,swing:song.swing}
+ if(lead.length){observed.height=lead.reduce((s,m)=>s+m-72,0)/lead.length;observed.offbeat=song.parts[5].seq.filter((v,j)=>v&&j%2).length/lead.length}
+ for(let [k,x] of Object.entries(observed)){
+  let [lo,hi]=({tempo:[55,180],bass:[25,95],swing:[0,55],height:[2,10],offbeat:[.08,.8]})[k]
+  prefs[k]=clamp(prefs[k]+(yes?.32:-.16)*(x-prefs[k]),lo,hi)
+ }
+ song.parts.forEach((p,i)=>{if(!p.mute&&!p.lock){let n=p.seq.filter(Boolean).length*16/size(),t=state.target[i];state.target[i]=clamp(t+(yes?.4*(n-t):n>=t?-1:1),1,14)}})
+ prefs[yes?'yes':'no']++
+}
+function keep(star){
+ let t=current()
+ if(!t){if(state.kept.length>=150)return message('150 tunes saved. Remove a tune first.')
+  learn(true);t={id:state.counter++,tune:copy(song),star:false};state.kept.push(t)}
+ if(star)t.star=!t.star
+ save();draw();message('Tune '+t.id+' saved on this device'+(t.star?' · favourite':''))
+}
+const scale=[0,2,3,5,7,8,10,12]
+function phrase(i){
+ let a=Array(16).fill(0),fixed=[[0],[4,12],[0,8],[0],[0],[0]][i]
+ let count=clamp(Math.round(state.target[i]+pick([-1,0,0,1])),Math.max(fixed.length,i===5?3:1),15)
+ let indices=range(16).map(j=>({j,w:Math.random()+(fixed.includes(j)?3:0)+(j%2?prefs.offbeat:1-prefs.offbeat)*.7+(i===3&&song.parts[0].seq[j]?1:0)})).sort((a,b)=>b.w-a.w).slice(0,count).map(x=>x.j).sort((a,b)=>a-b)
+ let tone=clamp(Math.round(prefs.height/2)+pick([-1,0,1]),0,6)
+ for(let j of indices){
+  tone=clamp(tone+pick([-2,-1,1,1,2]),0,7)
+  a[j]=base[i]+(i<3?0:i===3?(j===0?0:pick([0,0,7,10])):i===4?pick([0,3,7,10]):scale[tone])
+ }
+ return a
+}
+function expand(i,seed){
+ let out=[]
+ for(let n=0;n<4;n++){
+  let a=seed.slice()
+  if(n===1||n===3){
+   if(i<3){let j=pick([10,13,14,15]);a[j]=a[j]?0:base[i]}
+   else{
+    let hits=range(16).filter(j=>a[j])
+    for(let j of hits.slice(-Math.max(1,Math.floor(hits.length/2))))a[j]=base[i]+pick(n===1?[3,5,7,10]:[0,2,3,7])
+    if(n===3&&hits.length)a[hits[hits.length-1]]=base[i]
+   }
+  }
+  out.push(...a)
+ }
+ return out
+}
+function make(similar){
+ if(song.parts.every(p=>p.lock))return message('Unlock an instrument to generate a tune')
+ if(mode==='ai')return requestAI(true,true,similar)
+ bar=0
+ edit(()=>{
+  if(!similar&&!song.parts.some(p=>p.lock)){
+   song.bpm=clamp(Math.round(prefs.tempo+pick([-14,-8,-4,0,4,8,14])),55,180)
+   song.swing=clamp(Math.round(prefs.swing+pick([-6,0,6])),0,60)
+  }
+  song.parts.forEach((p,i)=>{
+   if(p.lock){if(p.seq.length===16)p.seq=Array(4).fill(p.seq).flat();return}
+   let a=p.seq.slice(0,16)
+   if(similar){
+    for(let j of range(16).sort(()=>Math.random()-.5).slice(0,2))a[j]=a[j]?0:base[i]+(i<3?0:pick(scale))
+   }else{a=phrase(i);if(i===3)p.v=clamp(Math.round(prefs.bass+pick([-8,0,8])),20,100)}
+   p.seq=expand(i,a)
+  })
+ })
+ if(!src)start()
+ if(src)message((similar?'Similar tune':'New tune')+' · four bars · '+song.bpm+' BPM')
+}
+$('generate').onclick=()=>make(false)
+$('similar').onclick=()=>make(true)
+$('star').onclick=()=>keep(true)
+$('like').onclick=()=>keep(false)
+$('skip').onclick=()=>{if(pending)return;if(song.parts.every(p=>p.lock))return message('Unlock an instrument first');learn(false);save();draw();make(false)}
+$('mode').onchange=()=>{mode=$('mode').value;message(mode==='ai'?'AI asks before each paid request':'Free · runs on this device')}
 function draw(){
+ discovery()
  let p=song.parts[track],g=$('grid'),x=g.scrollLeft,y=g.scrollTop
  $('part').value=track;$('steps').className=roll?'':'on';$('roll').className=roll?'on':''
- $('undo').disabled=!history.length;$('restore').disabled=!state.fav
+ $('undo').disabled=!history.length;$('restore').hidden=!state.fav
  for(let k of ['bpm','swing'])$(k).value=song[k]
  $('tempo').textContent=song.bpm;$('swingVal').textContent=song.swing
  for(let k of ['mute','lock'])$(k).className=p[k]?'on':''
@@ -49,11 +162,11 @@ function draw(){
  function row(title,idx,pitch){
  let r=document.createElement('div');if(idx<0)r.className='ticks'
  for(let j=-1;j<16;j++){
- let b=document.createElement('button'),a=song.parts[idx],hit=a&&j>=0&&(roll?a.seq[j]===pitch:!!a.seq[j])
+ let b=document.createElement('button'),a=song.parts[idx],hit=a&&j>=0&&(roll?a.seq[bar*16+j]===pitch:!!a.seq[bar*16+j])
  b.className=j<0?(idx===track?'sel':''):hit?'hit':Math.floor(j/4)%2?'alt':''
- b.textContent=j<0?title:idx<0?j+1:hit?(idx>=3&&!roll?notes[a.seq[j]%12]:'●'):''
+ b.textContent=j<0?title:idx<0?j+1:hit?(idx>=3&&!roll?notes[a.seq[bar*16+j]%12]:'●'):''
  b.setAttribute('aria-label',j<0?title:title+' step '+(j+1));if(j>=0)b.dataset.step=j
- if(idx>=0)b.onclick=()=>{track=idx;if(j<0){draw();return}if(a.lock){message('Unlock '+names[idx]+' to edit');draw();return}edit(()=>a.seq[j]=hit?0:pitch)}
+ if(idx>=0)b.onclick=()=>{track=idx;if(j<0){draw();return}if(a.lock){message('Unlock '+names[idx]+' to edit');draw();return}edit(()=>a.seq[bar*16+j]=hit?0:pitch)}
  r.appendChild(b)
  }g.appendChild(r)}
  row('Step',-1,0)
@@ -64,7 +177,7 @@ function draw(){
 function stepTime(j){return j+(j%2)*song.swing/100}
 const sr=44100
 function render(){
- let step=sr*15/song.bpm,N=Math.round(16*step),mix=new Float32Array(N)
+ let step=sr*15/song.bpm,N=Math.round(size()*step),mix=new Float32Array(N)
  song.parts.forEach((p,i)=>{
  if(p.mute||!p.v)return
  let dry=new Float32Array(N),seed=31
@@ -91,7 +204,7 @@ function stopLoop(){clearInterval(timer);if(src){src.stop();src.disconnect();src
 function start(){
  stopLoop();try{ctx=ctx||new AudioContext();ctx.resume();let data=render(),buf=ctx.createBuffer(1,data.length,sr);buf.copyToChannel(data,0)
  src=ctx.createBufferSource();src.buffer=buf;src.loop=true;src.connect(ctx.destination);let t=ctx.currentTime;src.start(t);$('play').textContent='■ Stop'
- timer=setInterval(()=>{let j=((ctx.currentTime-t)%buf.duration)*16/buf.duration,h=Math.floor(j);if(stepTime(h)>j)h--;document.querySelectorAll('[data-step]').forEach(b=>b.classList.toggle('cursor',+b.dataset.step===h))},40)
+ timer=setInterval(()=>{let j=((ctx.currentTime-t)%buf.duration)*size()/buf.duration,h=Math.floor(j);if(stepTime(h)>j)h--;document.querySelectorAll('[data-step]').forEach(b=>b.classList.toggle('cursor',+b.dataset.step===h-bar*16))},40)
  }catch(e){stopLoop();message('Playback unavailable. Try WAV export.')}}
 function wav(){
  let samples=render(),u=new Uint8Array(44+2*samples.length),d=new DataView(u.buffer)
@@ -104,7 +217,7 @@ function midi(){
  let tempo=Math.round(60000000/song.bpm),body=[0,255,81,3,tempo>>16,tempo>>8&255,tempo&255,0,192,38,0,193,0,0,194,80],events=[]
  song.parts.forEach((p,i)=>{if(p.mute||!p.v)return;p.seq.forEach((m,j)=>{if(!m)return;let ch=i<3?9:i-3,t=Math.round(stepTime(j)*120);events.push([t,144+ch,m,Math.round(p.v*1.27)],[Math.min(t+100,Math.round(stepTime(j+1)*120)-1),128+ch,m,0])})})
  let last=0;function delta(t){let n=t-last;last=t;if(n>=128)body.push(128|(n>>7));body.push(n&127)}
- events.sort((a,b)=>a[0]-b[0]).forEach(([t,...e])=>{delta(t);body.push(...e)});delta(1920);body.push(255,47,0)
+ events.sort((a,b)=>a[0]-b[0]).forEach(([t,...e])=>{delta(t);body.push(...e)});delta(size()*120);body.push(255,47,0)
  return Uint8Array.from([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,0,0,body.length>>8,body.length&255,...body])
 }
 function output(ext){
@@ -112,11 +225,11 @@ function output(ext){
  if(native){let s='';for(let j=0;j<bytes.length;j+=8192)s+=String.fromCharCode(...bytes.subarray(j,j+8192));native.exportLoop(ext,btoa(s));return}
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:ext==='wav'?'audio/wav':'audio/midi'}));a.download='Loop-'+song.bpm+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
-function requestAI(all){
+function requestAI(all,tune=false,similar=false){
  if(pending)return
  let ids=range(6).filter(i=>!song.parts[i].lock&&(all||track===i))
  if(!ids.length)return message('Unlock a track first')
- pending={ids,revision};message('Waiting for AI…');native.composeLoop(JSON.stringify({ids,bpm:song.bpm,parts:song.parts.map(p=>p.seq),density:state.target}))
+ pending={ids,revision,tune,similar};message('Waiting for AI…');native.composeLoop(JSON.stringify({ids,bpm:song.bpm,parts:song.parts.map(p=>p.seq.slice(0,16)),density:state.target,learned:prefs,goal:similar?"keep the motif and change a few notes":"fresh tune"}))
 }
 function answer(result){
  let old=pending;pending=null;if(!old)return
@@ -125,8 +238,18 @@ function answer(result){
  try{
  let rows=result.split('|').map(r=>r.trim().split(/[, ]+/).map(Number))
  if(rows.length!==old.ids.length||rows.some(r=>r.length!==16||r.some(v=>!Number.isInteger(v)||v<0||v>13)))throw Error()
- edit(()=>old.ids.forEach((i,k)=>song.parts[i].seq=rows[k].map(v=>v===0?0:base[i]+(i<3?0:v-1))))
- message('AI variation ready · tap Play')
+ bar=0
+ let four=old.tune||size()===64
+ edit(()=>{
+  song.parts.forEach((p,i)=>{
+   let k=old.ids.indexOf(i)
+   if(k<0){if(four&&p.seq.length===16)p.seq=Array(4).fill(p.seq).flat();return}
+   let a=rows[k].map(v=>v===0?0:base[i]+(i<3?0:v-1))
+   p.seq=four?expand(i,a):a
+  })
+ })
+ if(old.tune&&!src)start()
+ message(src?'Playing AI variation':'AI variation ready · tap Play')
  }catch{message('Invalid AI pattern. Your loop is unchanged.')}
 }
 if(native){$('aiCard').hidden=false;$('profile').textContent=native.profile();$('one').onclick=()=>requestAI(false);$('all').onclick=()=>requestAI(true)}
@@ -137,7 +260,7 @@ $('play').onclick=()=>src?stopLoop():start()
 $('vary').onclick=()=>edit(()=>range(6).forEach(vary))
 $('change').onclick=()=>edit(()=>vary(track))
 $('clear').onclick=()=>edit(()=>song.parts[track].seq.fill(0))
-$('like').onclick=()=>rate(true);$('skip').onclick=()=>rate(false)
+if(!native)$('mode').disabled=true
 $('restore').onclick=()=>edit(()=>state.song=song=copy(state.fav))
 $('undo').onclick=()=>{if(history.length){state.song=song=history.pop();save();draw();if(src)start()}}
 for(let k of ['mute','lock'])$(k).onclick=()=>edit(()=>song.parts[track][k]=!song.parts[track][k])
@@ -150,3 +273,4 @@ $('wav').onclick=()=>output('wav');$('midi').onclick=()=>output('mid')
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopLoop()})
 draw()
 </script></body></html>
+
