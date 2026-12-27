@@ -1,0 +1,78 @@
+name: Studio APK
+on:
+  push:
+    branches: [ studio-on-mixer ]
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Assemble Studio without embedded API credentials
+        env:
+          SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
+        run: |
+          test -n "$SIGNING_BUNDLE"
+          export GITHUB_RUN_NUMBER=27
+          printf '%s' "$SIGNING_BUNDLE" > "$RUNNER_TEMP/b.json"
+          jq -r .keystore "$RUNNER_TEMP/b.json" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export SIGNING_STORE_FILE="$RUNNER_TEMP/release.jks"
+          export SIGNING_STORE_PASSWORD="$(jq -r .storePassword "$RUNNER_TEMP/b.json")"
+          export SIGNING_KEY_PASSWORD="$(jq -r .keyPassword "$RUNNER_TEMP/b.json")"
+          export SIGNING_KEY_ALIAS="$(jq -r .keyAlias "$RUNNER_TEMP/b.json")"
+          echo "::add-mask::$SIGNING_STORE_PASSWORD"
+          rm "$RUNNER_TEMP/b.json"
+          unset SIGNING_BUNDLE
+          gradle :app:assembleRelease --no-daemon
+          mkdir -p out && cp app/build/outputs/apk/release/app-release.apk out/AI-Music-Producer.apk
+      - name: Check the signing certificate
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs out/AI-Music-Producer.apk | tee certs.txt
+          grep -qi "$(tr -d '[:space:]' < signing/cert-sha256.txt)" certs.txt
+      - name: Get 0.2.26 for upgrade test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.2.26 -p '*.apk' -D prior
+          cp prior/*.apk old.apk
+          cp out/AI-Music-Producer.apk studio.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt" dump badging old.apk | grep "^package:.*versionCode='26'"
+          "$BT/aapt" dump badging studio.apk | grep "^package:.*versionCode='27'"
+          unzip -p studio.apk assets/Studio.html | cmp - app/src/main/assets/Studio.html
+      - name: Allow emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb shell getprop ro.product.cpu.abilist
+            adb install old.apk
+            adb install -r studio.apk
+            adb shell dumpsys package com.byso.musicproducer | grep 'versionCode=27'
+            adb shell am start -W -n com.byso.musicproducer/.ui.MainActivity
+            sleep 5
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb shell cat /sdcard/ui.xml | grep -q 'Studio'
+            adb shell cat /sdcard/ui.xml | grep -q 'Mixer'
+      - name: Release verified upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=AI-Music-Producer-Studio-0.2.27.apk
+          cp studio.apk "$file"
+          gh release create v0.2.27-studio "$file" --target "$GITHUB_SHA" --title "AI Music Producer Studio 0.2.27" --notes "Studio on top of Mixer 0.2.26. ARM64. Optional AI uses keys in Settings." --latest=false
+          curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.2.27-studio/$file" -o downloaded.apk
+          cmp studio.apk downloaded.apk
