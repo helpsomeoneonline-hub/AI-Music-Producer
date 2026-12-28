@@ -22,6 +22,9 @@ with sync_playwright() as pw:
  click("#beatKit button:text-is('Lock')");before=data()['beat']['tracks'];click('#kitGenerate');after=data()['beat']['tracks']
  assert before[0]==after[0] and before[1]!=after[1]
  click('#kitWav');buf=base64.b64decode(p.evaluate('wavData'));assert buf[:4]==b'RIFF' and max(buf[44:])>0
+ assert len(buf)==44+2*round(22050*240/127)
+ assert int.from_bytes(buf[24:28],'little')==22050
+ assert data()['saved'][0]['beat']['tracks'][0]==after[1] or data()['saved'][0]['beat']['tracks'][0]==before[1]
  click('#kitTracks summary');click("#beatKit button:text-is('Save layer')");click("#beatKit button:text-is('Layer WAV')")
  assert data()['saved'][0]['layer']==after[0]
  for w in [320,360,412,800]:
@@ -32,5 +35,13 @@ with sync_playwright() as pw:
  saved=p.evaluate('stored')
  p.goto('about:blank');p.set_content(html.replace("let stored=''","let stored="+json.dumps(saved)).replace('/*incoming*/null',"'a'"))
  assert len(data()['beat']['tracks'])==3 and p.is_visible('#beatKit')
+ click('#kitShelf summary')
+ click("#beatKit button:text-is('+ Add layer')")
+ assert len(data()['beat']['tracks'])==4
+ assert data()['beat']['tracks'][3]==after[0]
+ click("#beatKit button:text-is('Mute')")
+ assert data()['beat']['tracks'][0]['mute']
+ click('#kitGenerate')
+ assert data()['beat']['tracks'][0]['mute']
  assert not errors
  print('passed')

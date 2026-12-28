@@ -51,7 +51,7 @@
 ;(()=>{
 const incoming=/*incoming*/null, rate=22050, cache=new Map()
 const clips=JSON.parse(native?.clips?.()||'[]'), lookup=id=>clips.find(c=>c.id===id)
-const fresh=()=>({bpm:Math.round(clamp(prefs.tempo,55,180)),swing:Math.round(prefs.swing),feel:35,tracks:[]})
+const fresh=()=>({bpm:Math.round(clamp(prefs.tempo,55,180)),swing:Math.round(clamp(prefs.swing,0,45)),feel:35,tracks:[]})
 const db=JSON.parse(native?.beatData?.()||'null')||{beat:fresh(),saved:[]}
 let beat=db.beat, ctx, playing, picker=false, previous=null
 const tell=s=>$('beatNotice').textContent=s
@@ -201,11 +201,12 @@ function saveItem(layer){
  if(!persist()){db.saved.shift();return}
  if(!layer)$('kitName').value='';shelf();tell('Saved “'+name+'” in Save & reuse.')
 }
+const layersText=b=>b.tracks.length+(b.tracks.length===1?' layer':' layers')
 function shelf(){
  const list=$('kitSaved');list.replaceChildren()
  db.saved.forEach((s,i)=>{
   const row=node(list,'div','','entry')
-  node(row,'strong',s.name);node(row,'small',s.layer?'Single layer':s.beat.tracks.length+' layers · '+s.beat.bpm+' BPM')
+  node(row,'strong',s.name);node(row,'small',s.layer?'Single layer':layersText(s.beat)+' · '+s.beat.bpm+' BPM')
   const line=node(row,'div','','line')
   button(line,s.layer?'+ Add layer':'Open beat',()=>{
    if(s.layer){add(s.layer.id,s.layer);window.scrollTo(0,0);return}
@@ -223,7 +224,8 @@ function exportKit(tracks){
 function syncPicker(){
  const box=$('kitPairs')
  box.hidden=!box.hidden;box.replaceChildren()
- if(box.hidden)return
+ if(box.hidden){tell('Use clips from any of your songs.');return}
+ tell('Sync uses the current tempo and keeps both patterns.')
  node(box,'strong','Choose a second beat')
  if(!beat.tracks.length){node(box,'p','Add a sound or open a saved beat first.');return}
  node(box,'p','Both beats will start together at '+beat.bpm+' BPM with '+beat.swing+'% swing. Originals stay saved.')
@@ -231,7 +233,7 @@ function syncPicker(){
  if(!beats.length)node(box,'p','Save your first beat, start a new one in Save & reuse, then come back here.')
  for(const s of beats){
   const row=node(box,'div','','entry')
-  node(row,'strong',s.name);node(row,'small',s.beat.bpm+' BPM → '+beat.bpm+' BPM · '+s.beat.tracks.length+' layers')
+  node(row,'strong',s.name);node(row,'small',s.beat.bpm+' BPM → '+beat.bpm+' BPM · '+layersText(s.beat))
   if(s.beat.tracks.length+beat.tracks.length>16){node(row,'small','Too many layers. Remove a layer first.');continue}
   button(row,'Sync & play',()=>guard(()=>{
    const layers=copy(s.beat.tracks)
