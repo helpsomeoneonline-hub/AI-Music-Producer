@@ -137,6 +137,10 @@ internal fun ProducerControls(u: MixUi, modifier: Modifier, makeBeat: ()->Unit) 
         question=q
         val words=q.lowercase()
         when {
+            words=="undo" || words=="undo that" -> {u.undo();say(u.msg)}
+            words=="redo" -> {u.redo();say(u.msg)}
+            words=="stop making changes" -> {mode=1;say("Back in ask mode.")}
+            words.contains("high point") || words.contains("peak") || words.contains("add drums") || words.contains("add percussion") || words.contains("remove drums") || words.contains("surprise me") -> {u.coProduce(ctx,words);shown=false}
             words=="play" || words=="play mix" -> u.player.play()
             words=="pause" || words=="stop" -> u.player.pause()
             words=="make a beat" || words=="make beat" -> { shown=false;makeBeat() }
@@ -151,6 +155,12 @@ internal fun ProducerControls(u: MixUi, modifier: Modifier, makeBeat: ()->Unit) 
         var previous=""
         delay(3500)
         while (isActive) {
+            if(mode==3 && u.player.engine.mix===u.mix && !shown && !waiting && !confirm && u.busy==null && u.mix.video==null && u.mix.end>u.frame+RATE){
+                u.coProduce(ctx,"Fill")
+                say("Adding percussion. You can undo it.")
+                mode=1
+                break
+            }
             val line=tip(u,"")
             if (previous!=line && !waiting && !confirm) {
                 previous=line;u.msg=line;say(line)
@@ -159,7 +169,7 @@ internal fun ProducerControls(u: MixUi, modifier: Modifier, makeBeat: ()->Unit) 
         }
     }
     Button({shown=true},modifier.height(48.dp),contentPadding=PaddingValues(4.dp)) {
-        Text(if (mode==2) "Live coach" else "Coach",fontSize=14.sp)
+        Text(if(mode==3)"Co-produce" else if (mode==2) "Live coach" else "Coach",fontSize=14.sp)
     }
     if (shown) AlertDialog(onDismissRequest={shown=false},title={Text("Producer coach")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -170,10 +180,12 @@ internal fun ProducerControls(u: MixUi, modifier: Modifier, makeBeat: ()->Unit) 
             }
             Text(if(mode==1) "Ask for a tip when you need one." else "Checks playback locally. "+if(mode==0)"Text only." else "Speaks when advice changes.",fontSize=14.sp)
             if(mode!=1) TextButton({interval=when(interval){15->30;30->60;else->15};settings.edit().putInt("interval",interval).apply()}) {Text("Check every $interval seconds")}
+            TextButton({mode=if(mode==3)1 else 3;shown=false}){Text(if(mode==3)"Cancel automatic fill" else "Auto-add one fill on playback")}
+            Text("Try “add a high point”, “remove drums”, “undo” or “redo”.",fontSize=13.sp)
             Text(answer)
             OutlinedTextField(question,{question=it.take(360)},label={Text("Ask about this section")},maxLines=3)
             Row {
-                TextButton({respond(question)}) {Text("Local tip")}
+                TextButton({respond(question)}) {Text("Do it / tip")}
                 TextButton({
                     speech.stop();u.player.pause()
                     runCatching { mic.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)) }
@@ -197,3 +209,4 @@ internal fun ProducerControls(u: MixUi, modifier: Modifier, makeBeat: ()->Unit) 
         }
     }){Text("Send once")}},dismissButton={TextButton({confirm=false}){Text("Cancel")}})
 }
+

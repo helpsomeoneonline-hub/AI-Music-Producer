@@ -245,17 +245,18 @@ private fun MixerPage(u: MixUi, pad: PaddingValues, go: (Int) -> Unit) {
             ProducerControls(u, Modifier.weight(1f)) { go(4) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Knob("Back to start", { u.player.seek(0); u.frame = 0; u.look(u.zoom, 0) }, Modifier.width(48.dp), Ic.Start)
+            Knob("Back to start", { u.jump(0); u.look(u.zoom, 0) }, Modifier.width(48.dp), Ic.Start)
             Knob(if (u.playing) "Pause mix" else "Play mix", { if (u.player.playing) u.player.pause() else { u.player.play() } }, Modifier.width(66.dp), if (u.playing) Ic.Pause else Ic.Play, active = M.Pink)
             Text(fine(u.frame), Modifier.weight(1f), color = M.Ink, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1)
             Knob("Zoom", { u.zoomStep() }, Modifier.width(82.dp), Ic.Zoom, if (u.zoom >= 10) "${u.zoom.roundToInt()}×" else "${(u.zoom * 10).roundToInt() / 10f}×".replace(".0", ""))
             Knob("Adjust", { if (u.sel != null) go(2) else u.msg = "Add a song first" }, Modifier.width(74.dp), text = "Adjust")
         }
+        MomentBar(u)
         Ruler(u)
         JoinControls(u)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (u.mix.tracks.isEmpty()) Sunk {
-                Label("Start your mix", 18); Small("Add a song or create a beat. Drag a track over the end of another to blend them.")
+                Label("Start your mix", 18); Small("Add a song, then tap ♥ Like while it plays. Hold ♥ for manual selection. For an ad, choose Video beat.")
                 Knob("Add songs", { go(1) }, Modifier.fillMaxWidth(), Ic.Note, "Add songs", M.Pink, 56.dp, 17)
             }
             u.mix.tracks.forEachIndexed { i, t -> Track(u, t, i) }
@@ -307,6 +308,10 @@ private fun Modifier.fingers(u: MixUi, track: Int?) = pointerInput(u, track) {
 
 @Composable
 private fun Ruler(u: MixUi) = Canvas(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(36.dp).systemGestureExclusion().clipToBounds().semantics { contentDescription = "Timeline" }.fingers(u, null)) {
+    for (cue in u.mix.cues) {
+        val mark=(cue-u.left).toFloat()/u.span*size.width
+        drawLine(M.Pink,Offset(mark,0f),Offset(mark,size.height),2.dp.toPx())
+    }
     val sec = u.span / RATE.toDouble()
     val step = listOf(0.1, 0.5, 1.0, 5.0, 10.0, 30.0, 60.0).firstOrNull { sec / it <= 40 } ?: 120.0
     var k = (u.left / RATE / step).toLong()
@@ -421,7 +426,7 @@ private fun VideoPane(u: MixUi, onAdd: () -> Unit) {
             delay(if (u.player.playing) 250 else 90)
         }
     }
-    Box(Modifier.fillMaxWidth().height(130.dp).clip(shape).background(M.Ink), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(104.dp).clip(shape).background(M.Ink), contentAlignment = Alignment.Center) {
         AndroidView({ c ->
             TextureView(c).apply {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
@@ -667,4 +672,5 @@ private fun ExportPage(u: MixUi, pad: PaddingValues, songs: () -> Unit, back: ()
         item { Small("Keep the app open until it says saved.") }
     }
 }
+
 

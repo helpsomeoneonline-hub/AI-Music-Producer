@@ -122,6 +122,24 @@ object Library {
         } catch (e: Exception) { d.deleteRecursively(); throw e }
     }
 
+    fun addRendered(title:String, files:Map<Stem,File>, frames:Long):Song {
+        require(frames>0 && files.isNotEmpty())
+        val id=UUID.randomUUID().toString().take(12)
+        val st=stemsDir(id).apply {mkdirs()}
+        try {
+            for (stem in Stem.entries) {
+                val f=File(st,stem.fileName)
+                val src=files[stem]
+                if(src==null) WavWriter(f).use { it.silence(frames) } else src.copyTo(f)
+            }
+            files.values.first().copyTo(original(id))
+            val ms=frames*1000/RATE
+            val song=Song(id,title,"Made in this app",ms,splitMs=ms)
+            writeAtomic(File(dir(id),"song.json"),toJson(song).toString())
+            synchronized(this){songFlow.value=listOf(song)+songFlow.value}
+            return song
+        } catch(e:Exception){dir(id).deleteRecursively();throw e}
+    }
     private fun displayName(uri: Uri): String {
         val n = if (uri.scheme == "content") app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null } else uri.lastPathSegment
@@ -220,3 +238,4 @@ object Library {
         )
     }
 }
+

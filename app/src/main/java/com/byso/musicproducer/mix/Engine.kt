@@ -20,6 +20,8 @@ class Engine(@Volatile var mix: Mix, private val dir: (MixTrack) -> File) : Clos
     private var filter = 0f
     private var lastMix: Mix? = null
     private var joins = emptyList<Crossing>()
+    private var envelope=0f
+    private var bed=FloatArray(0)
     private var limit = -1f
 
     private fun reader(t: MixTrack, s: Int): WavReader? {
@@ -42,7 +44,19 @@ class Engine(@Volatile var mix: Mix, private val dir: (MixTrack) -> File) : Clos
         }
         java.util.Arrays.fill(out, 0, n * 2, 0f)
         if (src.size < n * 2) src = ShortArray(n * 2)
+        val duck = m.duck && only==null && m.tracks.any {it.role=="original" || it.role=="speech"} && m.tracks.any {it.role=="music"}
+        if(duck){
+            if(bed.size<n*2) bed=FloatArray(n*2)
+            java.util.Arrays.fill(bed,0,n*2,0f)
+        }
+        val voice = if(duck) FloatArray(n*2) else out
         for (t in m.tracks) {
+            val dest=when {
+                !duck -> out
+                t.role=="music" -> bed
+                t.role=="original" || t.role=="speech" -> voice
+                else -> out
+            }
             val mine = m.clips.filter { it.track == t.id }.sortedBy { it.x }
             if (mine.isEmpty()) continue
             for (s in Stem.entries.indices) {
@@ -54,7 +68,7 @@ class Engine(@Volatile var mix: Mix, private val dir: (MixTrack) -> File) : Clos
                 val r = reader(t, s) ?: continue
                 for ((i, c) in mine.withIndex()) {
                     val a = maxOf(at, c.x); val b = minOf(at + n, c.end)
-                    if (b <= a) continue
+                    if (b <= a || (c.muted and (1 shl s))!=0) continue
                     val got = r.read(c.off + a - c.x, src, (b - a).toInt())
                     // A tiny fade stops clicks at cuts, but a plain split must stay seamless.
                     val before = mine.getOrNull(i - 1); val after = mine.getOrNull(i + 1)
@@ -78,10 +92,17 @@ class Engine(@Volatile var mix: Mix, private val dir: (MixTrack) -> File) : Clos
                         }
                         if (into < fin) g *= into.toFloat() / fin
                         if (left < fout) g *= left.toFloat() / fout
-                        out[(o + k) * 2] += src[k * 2] * g; out[(o + k) * 2 + 1] += src[k * 2 + 1] * g
+                        dest[(o + k) * 2] += src[k * 2] * g; dest[(o + k) * 2 + 1] += src[k * 2 + 1] * g
                     }
                 }
             }
+        }
+        if (duck) for(i in 0 until n*2 step 2) {
+            val amp=maxOf(abs(voice[i]),abs(voice[i+1]))/32768f
+            envelope+=(amp-envelope)*(if(amp>envelope) .004f else .00011f)
+            val gain=1f-.68f*((envelope-.018f)*9f).coerceIn(0f,1f)
+            out[i]+=voice[i]+bed[i]*gain
+            out[i+1]+=voice[i+1]+bed[i+1]*gain
         }
         // Several songs together can get too loud; turn down smoothly instead of crackling.
         var peak = 0f
@@ -119,4 +140,5 @@ class Engine(@Volatile var mix: Mix, private val dir: (MixTrack) -> File) : Clos
         fun toShorts(f: FloatArray, s: ShortArray, n: Int) { for (i in 0 until n * 2) s[i] = f[i].toInt().coerceIn(-32768, 32767).toShort() }
     }
 }
+
 

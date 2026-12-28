@@ -35,4 +35,18 @@ class TransitionTest {
             }
         } finally {dir.deleteRecursively()}
     }
+
+    @Test fun linkedCopiesAndTrim(){
+        val source=Mix().add("x","Bass",88200L).add("y","Drums",88200L)
+        val part=Moment("loop",source,11025L,33075L).part()
+        assertEquals(22050L,part.end)
+        assertEquals(11025L,part.clips.first().off)
+        val copied=Mix().paste(part,0L,8)
+        assertEquals(16,copied.clips.size)
+        assertEquals(176400L,copied.end)
+        val c=copied.clips[8]
+        assertEquals(1,copied.editRepeat(c,1,0).clips.count{it.muted!=0})
+        assertEquals(8,copied.editRepeat(c,1,1).clips.count{it.muted!=0})
+        assertEquals(4,copied.editRepeat(c,1,2).clips.count{it.muted!=0})
+    }
 }

@@ -26,7 +26,8 @@ object MixStore {
         // A song may have been deleted, or its instruments removed, since last time.
         m.tracks.filter { !File(stems(it), Stem.VOCALS.fileName).exists() }.forEach { m = m.drop(it.id) }
         if (m.video?.let { File(dir, it).exists() } == false) m = m.copy(video = null)
-        val keep = m.tracks.map { stems(it).name }.toSet() + setOfNotNull(m.video, file.name)
+        val stored=Moment.all(ctx).flatMap {it.source.tracks}.map {stems(it).name}
+        val keep = stored + m.tracks.map { stems(it).name }.toSet() + setOfNotNull(m.video, file.name)
         dir.listFiles().orEmpty().filter { it.name !in keep }.forEach { it.deleteRecursively() }
         return m
     }
@@ -98,3 +99,4 @@ object MixStore {
     fun context() = app
     fun stopIf(b: Boolean) { if (b) throw CancellationException("Stopped") }
 }
+

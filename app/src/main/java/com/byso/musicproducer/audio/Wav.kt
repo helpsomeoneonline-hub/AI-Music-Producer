@@ -25,9 +25,10 @@ class WavWriter(private val file: File) : Closeable {
         frames += count / 2
     }
 
+    fun silence(count:Long) { require(frames==0L && count>=0); frames=count }
     override fun close() {
         out.close()
-        RandomAccessFile(file, "rw").use { it.write(header(frames)) }
+        RandomAccessFile(file, "rw").use { it.write(header(frames)); it.setLength(HEADER+4*frames) }
     }
 
     private fun header(frames: Long): ByteArray {
@@ -59,3 +60,4 @@ class WavReader(file: File) : Closeable {
 
     override fun close() = raf.close()
 }
+

@@ -62,19 +62,42 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
     }
 
     // ---- Changes, with undo
+    private val future=ArrayDeque<Mix>()
+    fun redo(){
+        val m=future.removeLastOrNull() ?: run {msg="Nothing to redo";return}
+        stopWork();history.addLast(mix);show(m);settle();loadPeaks();msg="Restored"
+        sel=m.tracks.lastOrNull()?.id
+    }
+    fun jump(at:Long, play:Boolean=false) {
+        player.repeatRange=null
+        frame=at.coerceIn(0,mix.end)
+        player.seek(frame)
+        if(play)player.play()
+    }
+    fun audition(m:Mix) {
+        player.pause();player.engine.mix=m;player.repeatRange=0L until m.end;player.seek(0);player.play()
+    }
+    fun finishAudition(pos:Long){
+        player.pause();player.engine.mix=mix;jump(pos)
+    }
+    fun loop(a:Long,b:Long){
+        if(b-a<Mix.MIN)return
+        jump(a);player.repeatRange=a until b;player.play()
+    }
+    val previousVersions get()=history.toList().asReversed()
     private val history = ArrayDeque<Mix>()
     private var saver: Job? = null
-    private fun remember() { history.addLast(mix); if (history.size > 40) history.removeFirst() }
+    private fun remember() { future.clear(); history.addLast(mix); if (history.size > 40) history.removeFirst() }
     private fun show(m: Mix) { mix = m; engine.mix = m }
     private fun settle() {
         total = room(mix); look(zoom, left)
         val m = mix; saver?.cancel()
         saver = scope.launch(Dispatchers.IO) { delay(300); runCatching { MixStore.save(m) }.onFailure { Diag.problem("Saving the mix", it) } }
     }
-    fun change(text: String? = null, f: (Mix) -> Mix) { remember(); show(f(mix)); settle(); loadPeaks(); if (text != null) msg = text }
+    fun change(text: String? = null, f: (Mix) -> Mix) { if(player.repeatRange!=null) jump(frame);remember(); show(f(mix)); settle(); loadPeaks(); if (text != null) msg = text }
     fun undo() {
         val m = history.removeLastOrNull() ?: run { msg = "Nothing to undo"; return }
-        stopWork(); show(m); settle(); loadPeaks(); msg = "Undone"
+        stopWork(); future.addLast(mix);show(m);settle();loadPeaks();msg="Undone";jump(frame)
         if (sel !in m.tracks.map { it.id }) sel = m.tracks.firstOrNull()?.id
     }
     /** For sliders: one undo step for a whole slide. */
@@ -200,7 +223,7 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
         }
         if (Extras.smartBlend(ctx) && mix.tracks.size > 1 && s.artist != "Made in this app") {
             val last = mix.clips.last()
-            val tail = mix.clips.filter { it.track != last.track && !mix.track(it.track)?.title.orEmpty().startsWith("Beat ·") }.maxByOrNull { it.end }
+            val tail = mix.clips.filter { it.track != last.track && mix.track(it.track)?.role.isNullOrBlank() && !mix.track(it.track)?.title.orEmpty().startsWith("Beat ·") }.maxByOrNull { it.end }
             if (tail != null) {
                 val overlap = minOf((if (mix.beat > 0) mix.beat * 8 else RATE * 4.0).toLong(),tail.len/2,last.len/2)
                 withContext(Dispatchers.Main) { show(mix.with(last.copy(x=tail.end-overlap,afterId=tail.id))); settle() }
@@ -250,7 +273,19 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
         }
     }
     fun remove(t: Int) { stopWork(); change("Removed. Tap Undo to bring it back.") { it.drop(t) }; if (sel == t) sel = mix.tracks.firstOrNull()?.id }
-    fun setVideo(u: Uri) = work("Adding the video") { val n = MixStore.addVideo(u); withContext(Dispatchers.Main) { change("Video added") { it.copy(video = n) } } }
+    fun setVideo(u: Uri) = generateVideo(u,false,false,true)
+    fun generateVideo(uri:Uri?, music:Boolean, fx:Boolean, keep:Boolean, style:String="Balanced",fresh:Boolean=false) = work("Reading picture and sound") {
+        val before=mix
+        val video=if(uri==null) before.video ?: error("Choose a video first") else MixStore.addVideo(uri)
+        val output=Score.video(ctx,if(fresh)Mix(duck=before.duck) else before,video,music,fx,keep,style,stop){progress=it}
+        withContext(Dispatchers.Main) {
+            if(mix===before) {
+                change("Video ready · "+output.cues.size+" motion cues. Tap Play.") {output}
+                sel=mix.tracks.lastOrNull()?.id
+                jump(0)
+            }
+        }
+    }
     fun hummed(x: ShortArray) = work("Turning your humming into notes") {
         val notes = Hum.notes(x)
         if (notes.isEmpty()) throw java.io.IOException("I couldn't hear a clear tune. Hum louder and closer to the phone.")
@@ -344,4 +379,5 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
     }
     fun close() { stopWork(); player.close(); val m = mix; Thread { runCatching { MixStore.save(m) } }.start() }
 }
+
 

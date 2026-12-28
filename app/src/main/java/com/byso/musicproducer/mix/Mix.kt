@@ -7,7 +7,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 /** One piece of a song on the timeline. All times are frames; [off] is where the piece starts inside its song. */
-data class MixClip(val id: Int, val track: Int, val x: Long, val len: Long, val off: Long, val afterId: Int = -1, val style: String = "Auto") {
+data class MixClip(val id: Int, val track: Int, val x: Long, val len: Long, val off: Long, val afterId: Int = -1, val style: String = "Auto", val family:Int=0, val muted:Int=0) {
     val end get() = x + len
 }
 
@@ -17,14 +17,14 @@ data class MixTrack(
     val on: List<Boolean> = Stem.entries.map { true }, val vol: List<Int> = Stem.entries.map { 100 },
     val speed: Double = 0.0, val key: Int = 0, val matched: Boolean = false,
     /** Tenths of a second. */
-    val fadeIn: Int = 0, val fadeOut: Int = 0,
+    val fadeIn: Int = 0, val fadeOut: Int = 0, val role:String="", val locked:Boolean=false,
 )
 
 data class Mix(
     val name: String = "My mix", val tracks: List<MixTrack> = emptyList(), val clips: List<MixClip> = emptyList(),
     val video: String? = null, val next: Int = 1,
     /** Beat lines, from the first song: frames between beats (0 when unknown) and where one falls. */
-    val beat: Double = 0.0, val beatAt: Double = 0.0,
+    val beat: Double = 0.0, val beatAt: Double = 0.0, val duck:Boolean=true, val cues:List<Long> = emptyList(),
 ) {
     val end get() = clips.maxOfOrNull { it.end } ?: 0L
     fun track(id: Int) = tracks.firstOrNull { it.id == id }
@@ -92,11 +92,11 @@ data class Mix(
     }
 
     fun toJson(): JSONObject = JSONObject().put("name", name).put("video", video ?: "").put("next", next).put("beat", beat).put("beatAt", beatAt)
-        .put("tracks", JSONArray().also { a -> tracks.forEach { t ->
+        .put("duck",duck).put("cues",JSONArray(cues)).put("tracks", JSONArray().also { a -> tracks.forEach { t ->
             a.put(JSONObject().put("id", t.id).put("song", t.songId).put("title", t.title).put("src", t.src).put("on", JSONArray(t.on)).put("vol", JSONArray(t.vol))
-                .put("speed", t.speed).put("key", t.key).put("matched", t.matched).put("fadeIn", t.fadeIn).put("fadeOut", t.fadeOut))
+                .put("speed", t.speed).put("key", t.key).put("matched", t.matched).put("fadeIn", t.fadeIn).put("fadeOut", t.fadeOut).put("role",t.role).put("locked",t.locked))
         } })
-        .put("clips", JSONArray().also { a -> clips.forEach { c -> a.put(JSONObject().put("id", c.id).put("track", c.track).put("x", c.x).put("len", c.len).put("off", c.off).put("afterId",c.afterId).put("style",c.style)) } })
+        .put("clips", JSONArray().also { a -> clips.forEach { c -> a.put(JSONObject().put("id", c.id).put("track", c.track).put("x", c.x).put("len", c.len).put("off", c.off).put("afterId",c.afterId).put("style",c.style).put("family",c.family).put("muted",c.muted)) } })
 
     companion object {
         /** Shortest piece kept: 0.05 s. */
@@ -109,10 +109,10 @@ data class Mix(
                 (0 until t.length()).map { i ->
                     val j = t.getJSONObject(i); val on = j.getJSONArray("on"); val vol = j.getJSONArray("vol")
                     MixTrack(j.getInt("id"), j.getString("song"), j.getString("title"), j.getLong("src"), (0 until on.length()).map { on.getBoolean(it) },
-                        (0 until vol.length()).map { vol.getInt(it) }, j.getDouble("speed"), j.getInt("key"), j.getBoolean("matched"), j.getInt("fadeIn"), j.getInt("fadeOut"))
+                        (0 until vol.length()).map { vol.getInt(it) }, j.getDouble("speed"), j.getInt("key"), j.getBoolean("matched"), j.getInt("fadeIn"), j.getInt("fadeOut"),j.optString("role",""),j.optBoolean("locked",false))
                 },
-                (0 until c.length()).map { i -> val j = c.getJSONObject(i); MixClip(j.getInt("id"), j.getInt("track"), j.getLong("x"), j.getLong("len"), j.getLong("off"),j.optInt("afterId",-1),j.optString("style","Auto")) },
-                o.getString("video").ifBlank { null }, o.getInt("next"), o.getDouble("beat"), o.getDouble("beatAt"),
+                (0 until c.length()).map { i -> val j = c.getJSONObject(i); MixClip(j.getInt("id"), j.getInt("track"), j.getLong("x"), j.getLong("len"), j.getLong("off"),j.optInt("afterId",-1),j.optString("style","Auto"),j.optInt("family"),j.optInt("muted")) },
+                o.getString("video").ifBlank { null }, o.getInt("next"), o.getDouble("beat"), o.getDouble("beatAt"),o.optBoolean("duck",true),o.optJSONArray("cues")?.let { arr -> List(arr.length()){arr.getLong(it)} }.orEmpty(),
             )
         }
     }
@@ -151,7 +151,8 @@ data class Crossing(val a: MixClip, val b: MixClip) {
         return (center-half) to (center+half)
     }
 }
-fun Mix.crossings(): List<Crossing> = clips.mapNotNull { b ->
-    clips.filter { a -> a.track != b.track && a.x < b.x && b.x < a.end && a.end < b.end }
+fun Mix.crossings(): List<Crossing> = clips.filter { track(it.track)?.role.isNullOrBlank() && it.family==0 }.mapNotNull { b ->
+    clips.filter { a -> a.family==0 && track(a.track)?.role.isNullOrBlank() && a.track != b.track && a.x < b.x && b.x < a.end && a.end < b.end }
         .maxByOrNull { if (it.id == b.afterId) Long.MAX_VALUE else it.end }?.let { Crossing(it,b) }
 }
+

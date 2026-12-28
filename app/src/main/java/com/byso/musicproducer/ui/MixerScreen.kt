@@ -159,7 +159,15 @@ fun MixerScreen(song: Song, job: Job?, pad: PaddingValues, onBack: () -> Unit) {
                     Btn3D(if (playing) "Pause" else "Play", { if (p.playing) p.pause() else p.play() }, Modifier.weight(1f), color = C.Green, height = 56.dp, fontSize = 18)
                     Btn3D("+5s", { p.seekMs(p.positionMs + 5000) }, color = C.Blue)
                 }
-                Btn3D("THIS PART HITS!", { val t = p.positionMs; Library.update(song.id) { it.copy(hits = (it.hits + t).sorted()) } },
+                Btn3D("♥  Like this part", {
+                    val t=p.positionMs
+                    Library.update(song.id) { it.copy(hits = (it.hits + t).sorted()) }
+                    val enabled=Stem.entries.map { muted[it]!=true && (!solo.values.any {v->v} || solo[it]==true) }
+                    scope.launch {
+                        val ok=withContext(Dispatchers.IO){runCatching{com.byso.musicproducer.mix.saveHit(ctx,song,t,enabled)}.isSuccess}
+                        toast(ctx,if(ok)"Saved in Studio → Moments" else "Marked, but couldn't save audio")
+                    }
+                },
                     Modifier.fillMaxWidth(), color = C.Coral, height = 60.dp, fontSize = 19)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -281,3 +289,4 @@ private fun Wave(w: FloatArray, at: Float, hits: List<Float>, onSeek: (Float) ->
         }
     }
 }
+

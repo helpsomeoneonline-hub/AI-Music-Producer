@@ -16,6 +16,7 @@ class MixPlayer(ctx: Context, val engine: Engine) {
     @Volatile private var closed = false
     @Volatile private var seekTo = -1L
     @Volatile private var heard = 0L
+    @Volatile var repeatRange: LongRange? = null
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
@@ -49,13 +50,28 @@ class MixPlayer(ctx: Context, val engine: Engine) {
                     Thread.sleep(15); continue
                 }
                 if (!running) { track.play(); running = true }
-                engine.render(written, mix, block); Engine.toShorts(mix, out, block)
+                val loop=repeatRange
+                val length=loop?.let { it.last-it.first+1 } ?: 0
+                fun wrap(x:Long)=if(loop!=null && length>0 && x>loop.last)loop.first+(x-loop.first)%length else x
+                var filled=0
+                while(filled<block) {
+                    val pos=wrap(written+filled)
+                    val n=if(loop!=null && length>0) minOf((block-filled).toLong(),loop.last+1-pos).toInt() else block-filled
+                    engine.render(pos,mix,n)
+                    if (loop!=null && length>0) for(i in 0 until n){
+                        val gain=(minOf(pos+i-loop.first,loop.last-pos-i)/128f).coerceIn(0f,1f)
+                        mix[2*i]*=gain;mix[2*i+1]*=gain
+                    }
+                    for(i in 0 until n*2)out[filled*2+i]=mix[i].toInt().coerceIn(-32768,32767).toShort()
+                    filled+=n
+                }
                 track.write(out, 0, block * 2); written += block
-                heard = base + (track.playbackHeadPosition.toLong() and 0xffffffffL)
-                if (heard >= engine.mix.end) { playing = false; heard = engine.mix.end }
+                heard = wrap(base + (track.playbackHeadPosition.toLong() and 0xffffffffL))
+                if (loop==null && heard >= engine.mix.end) { playing = false; heard = engine.mix.end }
             }
         } catch (_: InterruptedException) {
         } catch (e: Exception) { Diag.problem("Playing the mix", e)
         } finally { playing = false; track.release(); engine.close() }
     }
 }
+
