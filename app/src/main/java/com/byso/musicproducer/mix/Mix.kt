@@ -7,7 +7,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 /** One piece of a song on the timeline. All times are frames; [off] is where the piece starts inside its song. */
-data class MixClip(val id: Int, val track: Int, val x: Long, val len: Long, val off: Long) {
+data class MixClip(val id: Int, val track: Int, val x: Long, val len: Long, val off: Long, val afterId: Int = -1, val style: String = "Auto") {
     val end get() = x + len
 }
 
@@ -96,7 +96,7 @@ data class Mix(
             a.put(JSONObject().put("id", t.id).put("song", t.songId).put("title", t.title).put("src", t.src).put("on", JSONArray(t.on)).put("vol", JSONArray(t.vol))
                 .put("speed", t.speed).put("key", t.key).put("matched", t.matched).put("fadeIn", t.fadeIn).put("fadeOut", t.fadeOut))
         } })
-        .put("clips", JSONArray().also { a -> clips.forEach { c -> a.put(JSONObject().put("id", c.id).put("track", c.track).put("x", c.x).put("len", c.len).put("off", c.off)) } })
+        .put("clips", JSONArray().also { a -> clips.forEach { c -> a.put(JSONObject().put("id", c.id).put("track", c.track).put("x", c.x).put("len", c.len).put("off", c.off).put("afterId",c.afterId).put("style",c.style)) } })
 
     companion object {
         /** Shortest piece kept: 0.05 s. */
@@ -111,7 +111,7 @@ data class Mix(
                     MixTrack(j.getInt("id"), j.getString("song"), j.getString("title"), j.getLong("src"), (0 until on.length()).map { on.getBoolean(it) },
                         (0 until vol.length()).map { vol.getInt(it) }, j.getDouble("speed"), j.getInt("key"), j.getBoolean("matched"), j.getInt("fadeIn"), j.getInt("fadeOut"))
                 },
-                (0 until c.length()).map { i -> val j = c.getJSONObject(i); MixClip(j.getInt("id"), j.getInt("track"), j.getLong("x"), j.getLong("len"), j.getLong("off")) },
+                (0 until c.length()).map { i -> val j = c.getJSONObject(i); MixClip(j.getInt("id"), j.getInt("track"), j.getLong("x"), j.getLong("len"), j.getLong("off"),j.optInt("afterId",-1),j.optString("style","Auto")) },
                 o.getString("video").ifBlank { null }, o.getInt("next"), o.getDouble("beat"), o.getDouble("beatAt"),
             )
         }
@@ -132,4 +132,26 @@ object Match {
         val d = Math.floorMod(major(to) - major(from), 12)
         return if (d > 6) d - 12 else d
     }
+}
+
+
+data class Crossing(val a: MixClip, val b: MixClip) {
+    val length get() = a.end - b.x
+    fun curve(stem: Stem): Pair<Double, Double> {
+        val center = when (b.style) {
+            "Beat drop" -> 0.5
+            "Bass swap" -> if (stem == Stem.BASS) 0.5 else -1.0
+            "Instrument swap" -> 0.16 + stem.ordinal * 0.13
+            "DJ blend" -> when (stem) { Stem.DRUMS -> 0.2; Stem.VOCALS -> 0.72; Stem.BASS -> 0.5; else -> -1.0 }
+            "Auto" -> if (stem == Stem.BASS || stem == Stem.VOCALS) 0.5 else -1.0
+            else -> -1.0
+        }
+        if (center < 0) return 0.0 to 1.0
+        val half = if (b.style == "Beat drop") 0.012 else 0.10
+        return (center-half) to (center+half)
+    }
+}
+fun Mix.crossings(): List<Crossing> = clips.mapNotNull { b ->
+    clips.filter { a -> a.track != b.track && a.x < b.x && b.x < a.end && a.end < b.end }
+        .maxByOrNull { if (it.id == b.afterId) Long.MAX_VALUE else it.end }?.let { Crossing(it,b) }
 }

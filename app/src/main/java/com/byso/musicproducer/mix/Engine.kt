@@ -14,6 +14,12 @@ class Engine(@Volatile var mix: Mix, private val dir: (MixTrack) -> File) : Clos
     private val open = HashMap<String, WavReader?>()
     private val gains = HashMap<Int, Float>()
     private var src = ShortArray(0)
+    @Volatile var level = 0f
+    @Volatile var low = 0f
+    @Volatile var reduction = 1f
+    private var filter = 0f
+    private var lastMix: Mix? = null
+    private var joins = emptyList<Crossing>()
     private var limit = -1f
 
     private fun reader(t: MixTrack, s: Int): WavReader? {
@@ -30,6 +36,10 @@ class Engine(@Volatile var mix: Mix, private val dir: (MixTrack) -> File) : Clos
     /** Fills [out] with [n] stereo frames from [at]. [only] picks one kept part, for saving parts separately. */
     fun render(at: Long, out: FloatArray, n: Int, only: Pair<Int, Int>? = null) {
         val m = mix
+        if (lastMix !== m) {
+            joins = m.crossings().filter { it.b.afterId == it.a.id && it.b.style != "Off" }
+            lastMix = m
+        }
         java.util.Arrays.fill(out, 0, n * 2, 0f)
         if (src.size < n * 2) src = ShortArray(n * 2)
         for (t in m.tracks) {
@@ -50,10 +60,22 @@ class Engine(@Volatile var mix: Mix, private val dir: (MixTrack) -> File) : Clos
                     val before = mine.getOrNull(i - 1); val after = mine.getOrNull(i + 1)
                     val fin = if (i == 0) maxOf(EDGE, t.fadeIn * RATE / 10L) else if (joined(before, c)) 0L else EDGE
                     val fout = if (after == null) maxOf(EDGE, t.fadeOut * RATE / 10L) else if (joined(c, after)) 0L else EDGE
+                    val outgoing = joins.firstOrNull { it.a.id == c.id && it.b.x < b }
+                    val incoming = joins.firstOrNull { it.b.id == c.id && it.a.end > a }
+                    val ci = incoming?.curve(Stem.entries[s])
+                    val co = outgoing?.curve(Stem.entries[s])
                     val o = (a - at).toInt()
                     for (k in 0 until got) {
                         var g = g0 + (g1 - g0) * (o + k) / n
                         val into = a + k - c.x; val left = c.end - a - k
+                        if (incoming != null && ci != null) {
+                            val f = ((into.toDouble()/incoming.length-ci.first)/(ci.second-ci.first)).coerceIn(0.0,1.0)
+                            g *= kotlin.math.sqrt(f).toFloat()
+                        }
+                        if (outgoing != null && co != null) {
+                            val f = (((a+k-outgoing.b.x).toDouble()/outgoing.length-co.first)/(co.second-co.first)).coerceIn(0.0,1.0)
+                            g *= kotlin.math.sqrt(1.0-f).toFloat()
+                        }
                         if (into < fin) g *= into.toFloat() / fin
                         if (left < fout) g *= left.toFloat() / fout
                         out[(o + k) * 2] += src[k * 2] * g; out[(o + k) * 2 + 1] += src[k * 2 + 1] * g
@@ -71,6 +93,19 @@ class Engine(@Volatile var mix: Mix, private val dir: (MixTrack) -> File) : Clos
             val g = if (to < limit) minOf(limit + (to - limit) * i / 64f, limit).coerceAtLeast(to) else limit + (to - limit) * i / n
             out[i * 2] = (out[i * 2] * g).coerceIn(-32768f, 32767f); out[i * 2 + 1] = (out[i * 2 + 1] * g).coerceIn(-32768f, 32767f)
         }
+        var power = 0.0
+        var bass = 0.0
+        for (i in 0 until n) {
+            val v = (out[2*i]+out[2*i+1])/65536f
+            filter += .021f * (v-filter)
+            power += v*v
+            bass += filter*filter
+        }
+        if (n > 0) {
+            level = level*.9f + .1f*kotlin.math.sqrt(power/n).toFloat()
+            low = low*.9f + .1f*(bass/(power+1e-12)).toFloat()
+            reduction = to
+        }
         limit = to
     }
 
@@ -84,3 +119,4 @@ class Engine(@Volatile var mix: Mix, private val dir: (MixTrack) -> File) : Clos
         fun toShorts(f: FloatArray, s: ShortArray, n: Int) { for (i in 0 until n * 2) s[i] = f[i].toInt().coerceIn(-32768, 32767).toShort() }
     }
 }
+

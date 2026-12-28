@@ -31,6 +31,7 @@
 <section id="beatKit" hidden>
 <div class="line"><div class="grow"><div class="sub">MY INSTRUMENTS</div><h2 id="kitHeading">Build a beat</h2></div><button id="kitAdd" class="dark">+ Add sound</button></div>
 <div class="line"><button id="kitSync" class="grow">Sync beats</button><button id="kitQuick" class="grow">Save beat</button></div>
+<div class="line" style="margin-top:8px"><button id="toMix" class="grow mint">Add to timeline</button><select id="repeatCount" aria-label="Loop length"><option value="1">1 bar</option><option value="4" selected>4 bars</option><option value="8">8 bars</option></select></div>
 <article id="kitPairs" hidden></article>
 <div id="kitPicker"></div>
 <div id="kitTracks"></div>
@@ -121,11 +122,15 @@ function root(x,start){
 function varyLayer(t){
  const info=analyse(t.id), type=lookup(t.id).kind, drums=type==='DRUMS'
  const role=drums?0:type==='BASS'?3:type==='PIANO'?4:5
- const feel=beat.feel/100, accents=info.positions.map(h=>Math.round(h*beat.bpm/1500)%16)
+ const ref=lookup(t.ref)?analyse(t.ref):info
+ const ref2=lookup(t.ref2)?analyse(t.ref2):null
+ const feel=(t.feel??beat.feel)/100, accents=ref.positions.map(h=>Math.round(h*beat.bpm/1500)%16)
+ const second=ref2?ref2.positions.map(h=>Math.round(h*beat.bpm/1500)%16):[]
+ const blend=ref2?(t.blend??50)/100:0
  const density=clamp(Math.round((1-feel)*state.target[role]+feel*new Set(accents).size),2,10)
  const pool=range(16).map(i=>{
   const weight=i===0?2:i%4===0?1:i%2===0?.55:prefs.offbeat
-  return {i,score:Math.random()+weight*(1-feel)+(accents.includes(i)?feel:0)}
+  return {i,score:Math.random()+weight*(1-feel)+feel*((accents.includes(i)?1-blend:0)+(second.includes(i)?blend:0))}
  })
  const seq=Array(16).fill(0)
  for(const {i} of pool.sort((a,b)=>b.score-a.score).slice(0,density)){
@@ -271,7 +276,7 @@ function refresh(note){
   const line=node(a,'div','','line')
   button(line,'▶︎ Solo',()=>listen([t]),'grow')
   button(line,'Vary part',()=>generate(t),'grow').disabled=t.lock
-  const menu=node(a,'details');node(menu,'summary','Sound, volume & save')
+  const menu=node(a,'details');node(menu,'summary','Influences, sound & save')
   const vol=node(menu,'label','Volume · '+t.vol+'%'),slider=node(menu,'input')
   slider.type='range';slider.value=t.vol;slider.setAttribute('aria-label','Layer volume')
   slider.oninput=()=>{t.vol=+slider.value;vol.textContent='Volume · '+t.vol+'%';persist()}
@@ -280,6 +285,22 @@ function refresh(note){
   button(more,'Next sample',()=>guard(()=>{
    const n=analyse(t.id).starts.length;t.hit=(t.hit+1)%n;persist();listen([t],true);tell('Sample '+(t.hit+1)+' of '+n)
   })).disabled=t.lock
+  button(more,'Add layer to timeline',()=>sendTracks([t]))
+  const refs=node(menu,'div')
+  for(const [k,label] of [['ref','Rhythm A'],['ref2','Rhythm B']]){
+   const title=node(refs,'label',label)
+   const select=node(title,'select');select.style.cssText='display:block;width:100%;max-width:100%;margin:6px 0 12px'
+   select.add(new Option(k==='ref'?'This clip':'None',''))
+   clips.forEach(c=>select.add(new Option(c.label+' · '+c.title+' · '+c.start+'s',c.id)))
+   select.value=t[k]||'';select.disabled=t.lock
+   select.onchange=()=>{t[k]=select.value;persist()}
+  }
+  for(const [k,label,init] of [['feel','Reference rhythm vs My Taste',beat.feel],['blend','B share when both are used',50]]){
+   const desc=node(refs,'label'),ctrl=node(desc,'input');ctrl.type='range';ctrl.value=t[k]??init;ctrl.disabled=t.lock
+   const note=node(desc,'small');function update(){note.textContent=label+' · '+ctrl.value+'%'};update()
+   ctrl.oninput=()=>{t[k]=+ctrl.value;update();persist()}
+  }
+  button(refs,'Generate with influences',()=>generate(t),'mint').disabled=t.lock
   button(more,'Save layer',()=>saveItem(t))
   button(more,'Layer WAV',()=>exportKit([t]))
   button(more,'Remove',remove,'remove')
@@ -288,6 +309,7 @@ function refresh(note){
  labels()
  $('kitPlay').disabled=!beat.tracks.length&&!picker
  $('kitGenerate').disabled=!active().some(t=>!t.lock)
+ $('toMix').disabled=!active().length
  $('kitWav').disabled=!active().length;$('kitKeep').disabled=!beat.tracks.length
 }
 function generate(one){
@@ -309,6 +331,10 @@ for(const [k,id] of Object.entries(controls)){
  $(id).oninput=()=>{beat[k]=+$(id).value;labels();persist()}
  $(id).onchange=()=>{if(playing)listen(active())}
 }
+function sendTracks(tracks){
+ stop();guard(()=>placeBeat(wav(renderKit(tracks),rate),+$('repeatCount').value,beat.bpm,tracks.length===1?lookup(tracks[0].id).kind:'OTHER'))
+}
+$('toMix').onclick=()=>sendTracks(active())
 $('kitPlay').onclick=()=>playing?stop():listen(active())
 $('kitGenerate').onclick=()=>generate()
 $('kitAdd').onclick=()=>{picker=!picker;stop();showPicker()}
@@ -320,3 +346,4 @@ mode(Boolean(incoming||db.lastKit))
 if(incoming&&lookup(incoming))add(incoming)
 })()
 </script>
+

@@ -24,7 +24,7 @@ import org.json.JSONObject
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit) {
+internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit, mixer: com.byso.musicproducer.mix.MixUi, back: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("studio", 0) }
     val scope = rememberCoroutineScope()
@@ -50,6 +50,28 @@ internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit) {
     val midi = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/midi"), done)
     val bridge = remember {
         object {
+            private val adding = java.util.concurrent.atomic.AtomicBoolean(false)
+            @JavascriptInterface fun timeline(encoded: String, bars: Int, bpm: Int, kind: String) {
+                if (encoded.length !in 48..2400000 || bars !in 1..8 || bpm !in 40..240 || !adding.compareAndSet(false,true)) return
+                scope.launch {
+                    try {
+                        val made = withContext(Dispatchers.IO) {
+                            val b = java.nio.ByteBuffer.wrap(Base64.decode(encoded, Base64.DEFAULT)).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                            val rate = b.getInt(24)
+                            require(rate == 22050 || rate == 44100)
+                            b.position(44)
+                            val mono = b.asShortBuffer()
+                            val frames = mono.remaining() * (44100 / rate)
+                            require(frames > 0 && frames * bars <= 44100 * 48)
+                            val sound = ShortArray(frames * bars * 2) { mono.get((it / 2 % frames) / (44100 / rate)) }
+                            val stem = com.byso.musicproducer.split.Stem.entries.firstOrNull { it.name == kind } ?: com.byso.musicproducer.split.Stem.OTHER
+                            Library.addMade("Beat · $bpm BPM · " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date()), sound, stem)
+                        }
+                        mixer.insertBeat(made, bpm)
+                        back()
+                    } catch (e: Exception) { adding.set(false); send("message","Could not add beat. Check free space and try again.") }
+                }
+            }
             @JavascriptInterface fun clips(): String = org.json.JSONArray().apply {
                 Library.clips.value.forEach { c ->
                     put(JSONObject().put("id", c.id).put("title", c.songTitle)
@@ -171,5 +193,6 @@ internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit) {
             }) { Text("Generate") } })
     }
 }
+
 
 

@@ -83,19 +83,20 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun Root() {
     var beatClip by rememberSaveable { mutableStateOf<String?>(null) }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(1) }
+    var library by rememberSaveable { mutableIntStateOf(0) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var diag by rememberSaveable { mutableStateOf(false) }
     val songs by Library.songs.collectAsStateWithLifecycle()
     val job by SplitService.job.collectAsStateWithLifecycle()
     val song = songs.firstOrNull { it.id == open }
-    if (song != null) BackHandler { open = null } else if (tab != 0) BackHandler { tab = 0 }
+    if (song != null) BackHandler { open = null } else if (tab != 1) BackHandler { if (library == 2) library = 0 else tab = 1 }
 
     Scaffold(
         containerColor = C.Bg, contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            if (song == null && tab != 1) NavigationBar(containerColor = C.White) {
-                listOf("My Songs" to Icons.Filled.PlayArrow, "Mixer" to Icons.Filled.Create, "My Taste" to Icons.Filled.Star, "Inspiration" to Icons.Filled.Favorite, "Studio" to Icons.Filled.Add, "Settings" to Icons.Filled.Settings).forEachIndexed { i, (label, icon) ->
+            if (song == null) NavigationBar(containerColor = C.White) {
+                listOf("Library" to Icons.Filled.PlayArrow, "Studio" to Icons.Filled.Create, "My Taste" to Icons.Filled.Star).forEachIndexed { i, (label, icon) ->
                     NavigationBarItem(
                         selected = tab == i, onClick = { tab = i; diag = false }, icon = { Icon(icon, null) }, label = { Text(if (label == "Inspiration") "Clips" else label, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         colors = NavigationBarItemDefaults.colors(
@@ -111,13 +112,24 @@ private fun Root() {
             Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
                 when {
                     song != null -> MixerScreen(song, job, pad, onBack = { open = null })
-                    tab == 0 -> SongsScreen(songs, pad) { open = it }
-                    tab == 1 -> MixRoot(pad)
+                    tab == 1 -> MixRoot(pad, beatClip) { beatClip = null }
                     tab == 2 -> TasteScreen(pad)
-                    tab == 3 -> InspirationScreen(pad) { beatClip = it; tab = 4 }
-                    tab == 4 -> Studio(pad, beatClip) { beatClip = null }
-                    diag -> { BackHandler { diag = false }; DiagScreen(pad) { diag = false } }
-                    else -> SettingsScreen(pad) { diag = true }
+                    else -> Column(Modifier.fillMaxSize().padding(pad)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            listOf("Songs","Clips","Settings").forEachIndexed { i, title ->
+                                TextButton(onClick = { library = i; diag = false }) {
+                                    Text(title, color = if (library == i) C.Coral else C.Ink, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        val inner = PaddingValues(0.dp)
+                        when {
+                            library == 0 -> SongsScreen(songs, inner) { open = it }
+                            library == 1 -> InspirationScreen(inner) { beatClip = it; tab = 1 }
+                            diag -> { BackHandler { diag = false }; DiagScreen(inner) { diag = false } }
+                            else -> SettingsScreen(inner) { diag = true }
+                        }
+                    }
                 }
             }
             // Keeps scrolled text from running under the clock and battery icons.
@@ -258,4 +270,5 @@ fun rememberSplitStarter(songId: String): (Int) -> Unit {
     )
     return { s -> secs = s; if (ModelStore.ready(ctx)) go() else confirm = true }
 }
+
 

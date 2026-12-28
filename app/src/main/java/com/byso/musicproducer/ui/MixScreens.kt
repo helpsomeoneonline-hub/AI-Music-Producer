@@ -189,10 +189,10 @@ private fun fine(f: Long): String { val t = f * 10 / RATE; return "%d:%02d.%d".f
 
 /** The mixer, its Songs, Adjust and Export pages. */
 @Composable
-fun MixRoot(pad: PaddingValues) {
+fun MixRoot(pad: PaddingValues, clipId: String?, consumed: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var ui by remember { mutableStateOf<MixUi?>(null) }
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    var page by rememberSaveable { mutableIntStateOf(if (clipId != null) 4 else 0) }
     LaunchedEffect(Unit) {
         val m = withContext(Dispatchers.IO) { MixStore.open(ctx) }
         ui = MixUi(ctx.applicationContext, scope, m).also { it.loadPeaks() }
@@ -215,10 +215,14 @@ fun MixRoot(pad: PaddingValues) {
     Box(Modifier.fillMaxSize().background(M.Bg)) {
         when {
             u == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Small("Opening your mix...") }
+            page == 4 -> Column(Modifier.fillMaxSize().padding(pad)) {
+                PageTop("Create a beat") { page = 0 }
+                Studio(PaddingValues(0.dp), clipId, consumed, u) { page = 0 }
+            }
             page == 1 -> SongsPage(u, pad) { page = 0 }
             page == 2 -> AdjustPage(u, pad) { page = 0 }
             page == 3 -> ExportPage(u, pad, { page = 1 }) { page = 0 }
-            else -> MixerPage(u, pad) { page = it }
+            else -> MixerPage(u, pad) { u.player.pause(); page = it }
         }
     }
 }
@@ -234,7 +238,12 @@ private fun MixerPage(u: MixUi, pad: PaddingValues, go: (Int) -> Unit) {
             Knob("Undo", { u.undo() }, Modifier.width(48.dp), Ic.Undo)
             Knob("Export", { u.player.pause(); go(3) }, Modifier.width(92.dp), text = "Export", active = M.Blue, size = 16)
         }
-        VideoPane(u) { go(1) }
+        if (u.mix.video != null) VideoPane(u) { go(1) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Knob("Add track", { go(1) }, Modifier.weight(1f), text = "+ Track", size = 14)
+            Knob("Make beat", { go(4) }, Modifier.weight(1f), text = "Make beat", active = M.Green, size = 14)
+            ProducerControls(u, Modifier.weight(1f)) { go(4) }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Knob("Back to start", { u.player.seek(0); u.frame = 0; u.look(u.zoom, 0) }, Modifier.width(48.dp), Ic.Start)
             Knob(if (u.playing) "Pause mix" else "Play mix", { if (u.player.playing) u.player.pause() else { u.player.play() } }, Modifier.width(66.dp), if (u.playing) Ic.Pause else Ic.Play, active = M.Pink)
@@ -243,9 +252,10 @@ private fun MixerPage(u: MixUi, pad: PaddingValues, go: (Int) -> Unit) {
             Knob("Adjust", { if (u.sel != null) go(2) else u.msg = "Add a song first" }, Modifier.width(74.dp), text = "Adjust")
         }
         Ruler(u)
+        JoinControls(u)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (u.mix.tracks.isEmpty()) Sunk {
-                Label("Your mix is empty", 18); Small("Add songs you've split and they'll line up here as tracks.")
+                Label("Start your mix", 18); Small("Add a song or create a beat. Drag a track over the end of another to blend them.")
                 Knob("Add songs", { go(1) }, Modifier.fillMaxWidth(), Ic.Note, "Add songs", M.Pink, 56.dp, 17)
             }
             u.mix.tracks.forEachIndexed { i, t -> Track(u, t, i) }
@@ -479,7 +489,7 @@ private fun SongsPage(u: MixUi, pad: PaddingValues, back: () -> Unit) {
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pad.tight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { PageTop("Songs", back) }
+        item { PageTop("Add a track", back) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Knob("Add song", { pick.launch(arrayOf("audio/*", "video/*")) }, Modifier.weight(1f), Ic.Note, "Add song", M.Pink, 84.dp, 17, stacked = true)
@@ -657,3 +667,4 @@ private fun ExportPage(u: MixUi, pad: PaddingValues, songs: () -> Unit, back: ()
         item { Small("Keep the app open until it says saved.") }
     }
 }
+

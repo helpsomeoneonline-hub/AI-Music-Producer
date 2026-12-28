@@ -140,7 +140,17 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
             cut = null
             if (b - a < span / 60) msg = "Slide your finger across the part to cut" else change("Cut. Tap Undo to bring it back.") { it.cut(t, a, b) }
         }
-        snapAt = null; if (moved) settle(); moved = false; grab = null
+        snapAt = null
+        if (moved) {
+            settle()
+            val id = grab?.id
+            if (Extras.smartBlend(ctx) && busy == null) mix.crossings().firstOrNull {
+                (it.a.id == id || it.b.id == id) && it.b.style != "Off" &&
+                !it.a.let { a -> mix.track(a.track)?.title.orEmpty().startsWith("Beat ·") } &&
+                !mix.track(it.b.track)?.title.orEmpty().startsWith("Beat ·")
+            }?.let { syncCross(it, true) }
+        }
+        moved = false; grab = null
     }
     /** A second finger landed: put back whatever the first one moved. */
     fun cancel() { cut = null; snapAt = null; if (moved) { history.removeLastOrNull(); show(before) }; moved = false; grab = null; look(zoom, left0) }
@@ -188,7 +198,56 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
             change("${s.title} is in the mix") { m -> m.add(s.id, s.title, n).let { if (beat != null) it.copy(beat = beat.length, beatAt = beat.first) else it } }
             sel = mix.tracks.last().id
         }
-        if (Extras.smartBlend(ctx) && mix.tracks.size > 1) { withContext(Dispatchers.Main) { busy = "Smart Blend is arranging your songs" }; blendNow(How.AUTO) }
+        if (Extras.smartBlend(ctx) && mix.tracks.size > 1 && s.artist != "Made in this app") {
+            val last = mix.clips.last()
+            val tail = mix.clips.filter { it.track != last.track && !mix.track(it.track)?.title.orEmpty().startsWith("Beat ·") }.maxByOrNull { it.end }
+            if (tail != null) {
+                val overlap = minOf((if (mix.beat > 0) mix.beat * 8 else RATE * 4.0).toLong(),tail.len/2,last.len/2)
+                withContext(Dispatchers.Main) { show(mix.with(last.copy(x=tail.end-overlap,afterId=tail.id))); settle() }
+                mix.crossings().firstOrNull { it.b.id == last.id }?.let { alignCross(it,true) }
+            }
+        }
+    }
+    fun insertBeat(s: Song, bpm: Int) {
+        val at = frame.coerceAtLeast(0)
+        val frames = MixStore.frames(s.id)
+        change("Beat added at the playhead") { m ->
+            val added = m.add(s.id,s.title,frames)
+            val c = added.clips.last()
+            val placed = added.with(c.copy(x=at,style="Off"))
+            if (m.tracks.isEmpty()) placed.copy(beat=RATE*60.0/bpm,beatAt=at.toDouble()) else placed
+        }
+        sel = mix.tracks.last().id
+    }
+    fun syncCross(pair: Crossing, joinedUndo: Boolean = false) = work("Syncing overlap") { alignCross(pair,joinedUndo) }
+    private suspend fun alignCross(pair: Crossing, joinedUndo: Boolean) {
+        val snapshot = mix
+        val a = snapshot.track(pair.a.track) ?: return
+        val b = snapshot.track(pair.b.track) ?: return
+        val ba = beatNow(a)
+        val bb = beatOf(b.songId)
+        val sp = if (ba != null && bb != null) Match.speed(bb.bpm,ba.bpm) else null
+        val speed = sp?.let { Math.round(it*100)/100.0 } ?: b.speed
+        val key = if (sp == null) b.key else Math.floorMod(Match.key(MixStore.beat(b.songId,stop).second,MixStore.beat(a.songId,stop).second)+a.key+6,12)-6
+        val len = MixStore.prepare(b.songId,speed,key,stop) { progress = it }
+        var plan = snapshot.retime(b.id,speed,key,sp!=null,len)
+        var next = plan.clips.first { it.id == pair.b.id }
+        var synced = false
+        if (sp != null && ba != null && bb != null) {
+            val x = Beat.align(next.x,bb.first/(1+speed/100)-next.off,pair.a.x+ba.first-pair.a.off,ba.length)
+            val test = next.copy(x=x)
+            if (plan.free(test) && test.x > pair.a.x && test.x < pair.a.end && test.end > pair.a.end) {
+                next = test; synced = true
+            }
+        }
+        if (next.end <= pair.a.end) { plan = snapshot; next = pair.b; synced = false }
+        val result = plan.with(next.copy(afterId=pair.a.id,style=if (next.style=="Off") "Auto" else next.style))
+        withContext(Dispatchers.Main) {
+            if (mix !== snapshot) return@withContext
+            if (!joinedUndo) remember()
+            show(result); settle(); loadPeaks()
+            msg = if (synced) "Beats aligned. Preview the transition." else "Crossfade ready. Beat alignment uncertain, preview before saving."
+        }
     }
     fun remove(t: Int) { stopWork(); change("Removed. Tap Undo to bring it back.") { it.drop(t) }; if (sel == t) sel = mix.tracks.firstOrNull()?.id }
     fun setVideo(u: Uri) = work("Adding the video") { val n = MixStore.addVideo(u); withContext(Dispatchers.Main) { change("Video added") { it.copy(video = n) } } }
@@ -285,3 +344,4 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
     }
     fun close() { stopWork(); player.close(); val m = mix; Thread { runCatching { MixStore.save(m) } }.start() }
 }
+
