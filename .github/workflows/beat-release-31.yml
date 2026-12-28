@@ -61,6 +61,7 @@ jobs:
           profile: pixel_6
           script: |
             adb shell getprop ro.product.cpu.abilist
+            sleep 15
             adb install old.apk
             adb install -r studio.apk
             adb shell dumpsys package com.byso.musicproducer | grep 'versionCode=31'

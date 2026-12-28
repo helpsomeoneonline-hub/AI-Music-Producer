@@ -127,7 +127,7 @@ function varyLayer(t){
  const feel=(t.feel??beat.feel)/100, accents=ref.positions.map(h=>Math.round(h*beat.bpm/1500)%16)
  const second=ref2?ref2.positions.map(h=>Math.round(h*beat.bpm/1500)%16):[]
  const blend=ref2?(t.blend??50)/100:0
- const density=clamp(Math.round((1-feel)*state.target[role]+feel*new Set(accents).size),2,10)
+ const density=clamp(Math.round((1-feel)*state.target[role]+feel*((1-blend)*new Set(accents).size+blend*new Set(second).size)),2,10)
  const pool=range(16).map(i=>{
   const weight=i===0?2:i%4===0?1:i%2===0?.55:prefs.offbeat
   return {i,score:Math.random()+weight*(1-feel)+feel*((accents.includes(i)?1-blend:0)+(second.includes(i)?blend:0))}
