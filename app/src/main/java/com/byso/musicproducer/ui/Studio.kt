@@ -24,7 +24,7 @@ import org.json.JSONObject
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun Studio(pad: PaddingValues) {
+internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("studio", 0) }
     val scope = rememberCoroutineScope()
@@ -50,6 +50,35 @@ internal fun Studio(pad: PaddingValues) {
     val midi = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/midi"), done)
     val bridge = remember {
         object {
+            @JavascriptInterface fun clips(): String = org.json.JSONArray().apply {
+                Library.clips.value.forEach { c ->
+                    put(JSONObject().put("id", c.id).put("title", c.songTitle)
+                        .put("kind", c.stem.name).put("label", c.stem.label).put("start", c.startMs / 1000))
+                }
+            }.toString()
+            // Clip IDs are resolved against the local library. Never open a path supplied by JS.
+            @JavascriptInterface fun sample(id: String): String {
+                val clip = Library.clips.value.firstOrNull { it.id == id } ?: return ""
+                return runCatching {
+                    com.byso.musicproducer.audio.WavReader(Library.clipFile(clip.id)).use { reader ->
+                        val n = minOf(reader.frames, 6L * com.byso.musicproducer.audio.RATE).toInt()
+                        val pcm = ShortArray(n * 2)
+                        val frames = reader.read(0L, pcm, n)
+                        val mono = java.nio.ByteBuffer.allocate(frames / 2 * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                        for (i in 0 until frames / 2) {
+                            val j = i * 4
+                            mono.putShort(((pcm[j].toInt() + pcm[j+1] + pcm[j+2] + pcm[j+3]) / 4).toShort())
+                        }
+                        Base64.encodeToString(mono.array(), Base64.NO_WRAP)
+                    }
+                }.getOrDefault("")
+            }
+            @JavascriptInterface fun beatData(): String = prefs.getString("beats.v1", "") ?: ""
+            @JavascriptInterface fun storeBeats(json: String): Boolean {
+                if (json.length > 1500000) return false
+                prefs.edit().putString("beats.v1", json).apply()
+                return true
+            }
             @JavascriptInterface fun read(): String = prefs.getString("loop", "") ?: ""
             @JavascriptInterface fun save(json: String) {
                 if (json.length <= 600000) prefs.edit().putString("loop", json).apply()
@@ -93,11 +122,14 @@ internal fun Studio(pad: PaddingValues) {
             }
             addJavascriptInterface(bridge, "Producer")
             val html = context.assets.open("Studio.html").bufferedReader().use { it.readText() }
-            loadDataWithBaseURL("https://studio.invalid/", html, "text/html", "UTF-8", null)
+            val kit = context.assets.open("BeatKit.html").bufferedReader().use { it.readText() }
+            val page = html.replace("<!--beat-kit-->", kit.replace("/*incoming*/null", clipId?.let { JSONObject.quote(it) } ?: "null"))
+            if (clipId != null) post { consumed() }
+            loadDataWithBaseURL("https://studio.invalid/", page, "text/html", "UTF-8", null)
         }
     })
     LifecycleStartEffect(Unit) {
-        onStopOrDispose { web?.evaluateJavascript("stopLoop()", null) }
+        onStopOrDispose { web?.evaluateJavascript("stopLoop(); window.stopKit?.()", null) }
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -139,4 +171,5 @@ internal fun Studio(pad: PaddingValues) {
             }) { Text("Generate") } })
     }
 }
+
 

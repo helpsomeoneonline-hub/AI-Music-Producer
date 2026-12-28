@@ -1,0 +1,320 @@
+<style>
+#kitNav,#beatKit .line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#kitNav{background:#e8e5ef;padding:5px;border-radius:17px;margin-bottom:14px}
+#kitNav button,#beatKit button{border:0;box-shadow:none;min-height:46px;padding:10px 13px;border-radius:13px;color:#30284d;background:#edeaf6;font:650 15px system-ui}
+#kitNav button{flex:1;background:transparent}
+#kitNav [aria-pressed=true],#beatKit .dark{background:#27213e;color:white}
+#beatKit .mint{background:#66e3c4;color:#132e2d}
+#beatKit button:disabled{opacity:.48}
+#beatKit button:active{transform:scale(.97)}
+#beatKit .grow{flex:1 1 100px;min-width:0}
+#beatKit article,#beatKit details{background:white;border-radius:18px;padding:14px;margin:10px 0}
+#beatKit summary{cursor:pointer;font-weight:700;padding:10px 0}
+#beatKit h2{font-size:23px;margin:0 0 6px}
+#beatKit p,#beatKit small{display:block;color:#615975;font-size:14px;line-height:1.45;margin:5px 0 10px;overflow-wrap:anywhere}
+#beatKit strong{overflow-wrap:anywhere}
+#beatKit input{width:100%;min-height:42px;accent-color:#5a44bb;font:16px system-ui}
+#beatKit input[type=text]{border-radius:10px;border:1px solid #b8afcd;padding:8px;background:white;color:#27213e}
+#beatKit .steps{display:flex;gap:3px;margin:12px 0}
+#beatKit i{flex:1;background:#ece9f3;height:13px;border-radius:4px}
+#beatKit i:nth-child(4n){margin-right:4px}
+#beatKit i.hit{background:#7054ce}
+#beatKit .dock{position:sticky;bottom:0;background:#27213e;color:white;padding:10px;border-radius:16px;z-index:2}
+#beatKit #beatNotice{margin:3px 2px 8px;font-size:14px;color:white}
+#beatKit .remove{color:#982545;background:#fff0f3}
+#beatKit .entry{padding:11px 0;border-top:1px solid #ece8f2}
+#beatKit .entry:first-child{border:0}
+#beatKit .sub{font-size:13px;letter-spacing:1px;font-weight:800;color:#6446b8}
+#beatKit [hidden],#beatKit[hidden],#synthStudio[hidden]{display:none!important}
+</style>
+<nav id="kitNav" aria-label="Studio mode"><button id="tunesTab">Tune Studio</button><button id="kitTab">My beats</button></nav>
+<section id="beatKit" hidden>
+<div class="line"><div class="grow"><div class="sub">MY INSTRUMENTS</div><h2 id="kitHeading">Build a beat</h2></div><button id="kitAdd" class="dark">+ Add sound</button></div>
+<div class="line"><button id="kitSync" class="grow">Sync beats</button><button id="kitQuick" class="grow">Save beat</button></div>
+<article id="kitPairs" hidden></article>
+<div id="kitPicker"></div>
+<div id="kitTracks"></div>
+<details id="kitSettings"><summary id="kitTempo"></summary>
+<label>Tempo <input id="kitBpm" type="range" min="55" max="180"></label>
+<label>Swing <span id="kitSwingText"></span><input id="kitSwing" type="range" min="0" max="45"></label>
+<label>Rhythm influence <input id="kitFeel" type="range" min="0" max="100"></label>
+<div class="line"><small class="grow">My Taste</small><small>Clip rhythm</small></div>
+<p id="kitHint"></p></details>
+<details id="kitShelf"><summary>Save &amp; reuse</summary>
+<input type="text" maxlength="48" aria-label="Beat name" placeholder="Name your beat" id="kitName">
+<div class="line" style="margin:10px 0"><button class="grow dark" id="kitKeep">Save beat</button><button class="grow" id="kitWav">Export WAV</button><button id="kitNew">New beat</button></div>
+<p>Saved beats keep the sounds and patterns together. Keep the original clips on your phone. Export WAV for a separate audio file.</p>
+<div id="kitSaved"></div></details>
+<div class="dock"><div id="beatNotice" role="status"></div><div class="line"><button id="kitPlay" class="grow">▶︎ Play</button><button id="kitGenerate" class="mint grow">Generate beat</button></div></div>
+</section>
+<script>
+;(()=>{
+const incoming=/*incoming*/null, rate=22050, cache=new Map()
+const clips=JSON.parse(native?.clips?.()||'[]'), lookup=id=>clips.find(c=>c.id===id)
+const fresh=()=>({bpm:Math.round(clamp(prefs.tempo,55,180)),swing:Math.round(prefs.swing),feel:35,tracks:[]})
+const db=JSON.parse(native?.beatData?.()||'null')||{beat:fresh(),saved:[]}
+let beat=db.beat, ctx, playing, picker=false, previous=null
+const tell=s=>$('beatNotice').textContent=s
+function persist(){
+ db.beat=beat
+ if(!native?.storeBeats?.(JSON.stringify(db))){tell('Storage full. Export WAV or delete a saved beat.');return false}
+ return true
+}
+function node(parent,tag,text='',cls=''){
+ const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e
+}
+function button(parent,label,action,cls=''){
+ const b=node(parent,'button',label,cls);b.onclick=action;return b
+}
+function stop(){
+ if(playing){playing.onended=null;playing.stop();playing.disconnect();playing=null}
+ $('kitPlay').textContent='▶︎ Play'
+}
+window.stopKit=stop
+function mode(kit){
+ db.lastKit=kit;persist()
+ stopLoop();stop();$('beatKit').hidden=!kit;$('synthStudio').hidden=kit
+ $('kitTab').setAttribute('aria-pressed',kit);$('tunesTab').setAttribute('aria-pressed',!kit)
+ window.scrollTo(0,0)
+}
+$('synthStudio').before($('kitNav'))
+$('kitTab').onclick=()=>mode(true);$('tunesTab').onclick=()=>mode(false)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+// Measure attacks in 10 ms windows. Keep the strongest distinct onsets.
+function analyse(id){
+ if(cache.has(id))return cache.get(id)
+ const encoded=native.sample(id)
+ if(!encoded)throw Error('Clip unavailable. Choose another sound.')
+ const raw=atob(encoded),pcm=new Int16Array(Uint8Array.from(raw,x=>x.charCodeAt(0)).buffer)
+ const x=Float32Array.from(pcm,v=>v/32768), env=[]
+ for(let j=0;j+220<=x.length;j+=220){
+  let sum=0;for(let k=j;k<j+220;k++)sum+=x[k]*x[k]
+  env.push(Math.sqrt(sum/220))
+ }
+ const peak=Math.max(0,...env)
+ if(peak<.0005)throw Error('This clip is too quiet. Save a louder section.')
+ const peaks=env.map((v,i)=>({i,d:v-(env[i-2]||0)})).filter(p=>p.d>peak*.1)
+ const hits=[]
+ for(const p of peaks.sort((a,b)=>b.d-a.d)){
+  if(hits.every(h=>Math.abs(h-p.i)>10))hits.push(p.i)
+  if(hits.length===12)break
+ }
+ if(!hits.length)hits.push(env.indexOf(peak))
+ const starts=hits.map(i=>Math.max(0,(i-2)*220))
+ const info={x,starts,peak,positions:hits.map(i=>i-Math.min(...hits))}
+ if(cache.size>=16)cache.delete(cache.keys().next().value)
+ cache.set(id,info);return info
+}
+// Estimate a single sustained note. Leave percussion and uncertain pitches unshifted.
+function root(x,start){
+ let best=.76,lag=0
+ for(let d=32;d<=490;d++){
+  let a=0,b=0,c=0
+  for(let j=start+600;j<Math.min(x.length-d,start+2400);j+=2){
+   a+=x[j]*x[j+d];b+=x[j]*x[j];c+=x[j+d]*x[j+d]
+  }
+  const r=a/Math.sqrt(b*c+1e-14)
+  if(r>best){best=r;lag=d}
+ }
+ return lag?Math.round(69+12*Math.log2(rate/lag/440)):null
+}
+function varyLayer(t){
+ const info=analyse(t.id), type=lookup(t.id).kind, drums=type==='DRUMS'
+ const role=drums?0:type==='BASS'?3:type==='PIANO'?4:5
+ const feel=beat.feel/100, accents=info.positions.map(h=>Math.round(h*beat.bpm/1500)%16)
+ const density=clamp(Math.round((1-feel)*state.target[role]+feel*new Set(accents).size),2,10)
+ const pool=range(16).map(i=>{
+  const weight=i===0?2:i%4===0?1:i%2===0?.55:prefs.offbeat
+  return {i,score:Math.random()+weight*(1-feel)+(accents.includes(i)?feel:0)}
+ })
+ const seq=Array(16).fill(0)
+ for(const {i} of pool.sort((a,b)=>b.score-a.score).slice(0,density)){
+  seq[i]=drums?1+Math.floor(Math.random()*Math.min(4,info.starts.length)):pick([1,1,4,6,8,11])
+ }
+ if(JSON.stringify(seq)===JSON.stringify(t.seq)){
+  const i=seq.findIndex(Boolean),j=seq.indexOf(0);seq[j]=seq[i];seq[i]=0
+ }
+ t.seq=seq
+}
+function renderKit(tracks,raw=false){
+ const step=rate*15/beat.bpm, out=new Float32Array(raw?rate*.5:Math.round(step*16))
+ for(const t of tracks){
+  const {x,starts,peak}=analyse(t.id),drums=lookup(t.id).kind==='DRUMS'
+  const start=starts[t.hit]||0, pitch=drums||raw?null:root(x,start)
+  const events=raw?[1]:t.seq
+  events.forEach((value,i)=>{
+   if(!value)return
+   const at=Math.round((i+(i%2?beat.swing/100:0))*step)
+   const from=drums?starts[(t.hit+value-1)%starts.length]:start
+   const shift=pitch===null?0:((value-1-pitch%12+18)%12)-6
+   const speed=2**(shift/12)
+   const next=events.slice(i+1).findIndex(Boolean)
+   const len=Math.floor(Math.min((x.length-from-1)/speed,out.length-at,raw?out.length:Math.min(rate*(drums?.24:.45),step*(next<0?4:next+1))))
+   for(let j=0;j<len;j++){
+    const pos=from+j*speed,k=Math.floor(pos),f=pos-k
+    out[at+j]+=(x[k]*(1-f)+x[k+1]*f)*Math.min(1,j/50,(len-j)/360)*Math.min(12,.28/peak)*t.vol/100
+   }
+  })
+ }
+ let max=1;for(const v of out)max=Math.max(max,Math.abs(v))
+ return out.map(v=>v/max)
+}
+function guard(fn){try{fn()}catch(e){tell(e.message)}}
+function listen(tracks,raw=false){
+ stop();stopLoop()
+ guard(()=>{
+  ctx=ctx||new AudioContext();ctx.resume()
+  const samples=renderKit(tracks,raw),buffer=ctx.createBuffer(1,samples.length,rate)
+  buffer.copyToChannel(samples,0)
+  playing=ctx.createBufferSource();playing.buffer=buffer;playing.loop=!raw;playing.connect(ctx.destination)
+  playing.onended=()=>{playing=null;$('kitPlay').textContent='▶︎ Play'}
+  $('kitPlay').disabled=false;playing.start();$('kitPlay').textContent='■ Stop'
+ })
+}
+const active=()=>beat.tracks.filter(t=>!t.mute)
+function add(id,layer){
+ if(!lookup(id))return tell('Original clip missing. Choose another sound.')
+ if(beat.tracks.length>=16)return tell('16 layers full. Remove a sound first.')
+ guard(()=>{
+  const t=layer?copy(layer):{id,hit:0,vol:lookup(id).kind==='BASS'?Math.round(prefs.bass):80,lock:false}
+  analyse(id);if(!layer)varyLayer(t)
+  t.mute=false;beat.tracks.push(t);picker=false;previous=null
+  refresh('Sound added. Tap Play or generate a new beat.')
+ })
+}
+function showPicker(){
+ const box=$('kitPicker');box.replaceChildren();$('kitAdd').textContent=picker?'Done':'+ Add sound'
+ if(!picker)return
+ const list=node(box,'article')
+ if(!clips.length)node(list,'p','Go to My Songs, split a song and tap Save beside an instrument. Your clips will appear here.')
+ for(const c of clips){
+  const row=node(list,'div','','entry')
+  node(row,'strong',c.label);node(row,'small',c.title+' · '+c.start+'s')
+  const line=node(row,'div','','line')
+  button(line,'▶︎ Preview',()=>listen([{id:c.id,hit:0,vol:80}],true),'grow')
+  button(line,'+ Add',()=>add(c.id),'mint grow')
+ }
+}
+function saveItem(layer){
+ const name=(!layer&&$('kitName').value.trim())||(layer?lookup(layer.id).label:'Beat')+' '+(db.saved.length+1)
+ db.saved.unshift(layer?{name,layer:copy(layer)}:{name,beat:copy(beat)})
+ if(!persist()){db.saved.shift();return}
+ if(!layer)$('kitName').value='';shelf();tell('Saved “'+name+'” in Save & reuse.')
+}
+function shelf(){
+ const list=$('kitSaved');list.replaceChildren()
+ db.saved.forEach((s,i)=>{
+  const row=node(list,'div','','entry')
+  node(row,'strong',s.name);node(row,'small',s.layer?'Single layer':s.beat.tracks.length+' layers · '+s.beat.bpm+' BPM')
+  const line=node(row,'div','','line')
+  button(line,s.layer?'+ Add layer':'Open beat',()=>{
+   if(s.layer){add(s.layer.id,s.layer);window.scrollTo(0,0);return}
+   previous=copy(beat);beat=copy(s.beat);picker=false;refresh('Beat opened.');window.scrollTo(0,0)
+  },'grow')
+  const del=button(line,'Delete',()=>{
+   if(del.textContent==='Delete'){del.textContent='Confirm delete';return}
+   db.saved.splice(i,1);persist();shelf()
+  },'remove')
+ })
+}
+function exportKit(tracks){
+ stop();guard(()=>output('wav',wav(renderKit(tracks),rate)))
+}
+function syncPicker(){
+ const box=$('kitPairs')
+ box.hidden=!box.hidden;box.replaceChildren()
+ if(box.hidden)return
+ node(box,'strong','Choose a second beat')
+ if(!beat.tracks.length){node(box,'p','Add a sound or open a saved beat first.');return}
+ node(box,'p','Both beats will start together at '+beat.bpm+' BPM with '+beat.swing+'% swing. Originals stay saved.')
+ const beats=db.saved.filter(s=>s.beat)
+ if(!beats.length)node(box,'p','Save your first beat, start a new one in Save & reuse, then come back here.')
+ for(const s of beats){
+  const row=node(box,'div','','entry')
+  node(row,'strong',s.name);node(row,'small',s.beat.bpm+' BPM → '+beat.bpm+' BPM · '+s.beat.tracks.length+' layers')
+  if(s.beat.tracks.length+beat.tracks.length>16){node(row,'small','Too many layers. Remove a layer first.');continue}
+  button(row,'Sync & play',()=>guard(()=>{
+   const layers=copy(s.beat.tracks)
+   for(const t of [...beat.tracks,...layers])analyse(t.id)
+   previous=copy(beat)
+   beat.tracks.push(...layers)
+   refresh('Synced at '+beat.bpm+' BPM. Save as a new beat or undo.')
+   listen(active())
+  }),'mint')
+ }
+}
+$('kitSync').onclick=syncPicker
+$('kitQuick').onclick=()=>saveItem()
+function refresh(note){
+ $('kitPairs').hidden=true
+ $('kitQuick').disabled=!beat.tracks.length
+ stop();tell(note);persist();showPicker();shelf()
+ const area=$('kitTracks');area.replaceChildren()
+ $('kitHeading').textContent=beat.tracks.length?beat.tracks.length+(beat.tracks.length===1?' sound':' sounds'):'Build a beat'
+ if(!beat.tracks.length){
+  const a=node(area,'article');node(a,'strong','Start with one sound')
+  node(a,'p','Pick a saved clip. Add drums, bass or guitar from any song, then tap Generate beat.')
+  button(a,'Choose a clip',()=>{picker=true;showPicker()},'mint')
+ }
+ if(previous)button(area,'↶ Undo last change',()=>{beat=previous;previous=null;refresh('Restored.')})
+ beat.tracks.forEach((t,index)=>{
+  const c=lookup(t.id),a=node(area,'article'),top=node(a,'div','','line')
+  node(top,'strong',(index+1)+' · '+(c?.label||'Missing clip'),'grow')
+  const remove=()=>{previous=copy(beat);beat.tracks.splice(index,1);refresh('Layer removed.')}
+  if(!c){button(top,'Remove',remove,'remove');return}
+  button(top,t.mute?'Unmute':'Mute',()=>{t.mute=!t.mute;refresh(t.mute?'Layer muted.':'Layer on.')},t.mute?'dark':'')
+  button(top,t.lock?'Locked':'Lock',()=>{t.lock=!t.lock;refresh(t.lock?'This pattern will stay the same.':'Layer unlocked.')},t.lock?'dark':'')
+  node(a,'small',c.title+' · '+c.start+'s')
+  const grid=node(a,'div','','steps');t.seq.forEach(v=>node(grid,'i','',v?'hit':''))
+  const line=node(a,'div','','line')
+  button(line,'▶︎ Solo',()=>listen([t]),'grow')
+  button(line,'Vary part',()=>generate(t),'grow').disabled=t.lock
+  const menu=node(a,'details');node(menu,'summary','Sound, volume & save')
+  const vol=node(menu,'label','Volume · '+t.vol+'%'),slider=node(menu,'input')
+  slider.type='range';slider.value=t.vol;slider.setAttribute('aria-label','Layer volume')
+  slider.oninput=()=>{t.vol=+slider.value;vol.textContent='Volume · '+t.vol+'%';persist()}
+  slider.onchange=()=>{if(playing)listen(active())}
+  const more=node(menu,'div','','line')
+  button(more,'Next sample',()=>guard(()=>{
+   const n=analyse(t.id).starts.length;t.hit=(t.hit+1)%n;persist();listen([t],true);tell('Sample '+(t.hit+1)+' of '+n)
+  })).disabled=t.lock
+  button(more,'Save layer',()=>saveItem(t))
+  button(more,'Layer WAV',()=>exportKit([t]))
+  button(more,'Remove',remove,'remove')
+ })
+ for(const k of ['bpm','swing','feel'])$(controls[k]).value=beat[k]
+ labels()
+ $('kitPlay').disabled=!beat.tracks.length&&!picker
+ $('kitGenerate').disabled=!active().some(t=>!t.lock)
+ $('kitWav').disabled=!active().length;$('kitKeep').disabled=!beat.tracks.length
+}
+function generate(one){
+ guard(()=>{
+  const snapshot=copy(beat),targets=one?[one]:active().filter(t=>!t.lock)
+  const changed=targets.map(t=>{const next=copy(t);varyLayer(next);return next})
+  targets.forEach((t,i)=>Object.assign(t,changed[i]))
+  previous=snapshot;refresh(one?'New part. Other layers kept.':'New beat. Save it or try another.')
+  listen(one?.mute?[one]:active())
+ })
+}
+const controls={bpm:'kitBpm',swing:'kitSwing',feel:'kitFeel'}
+function labels(){
+ $('kitTempo').textContent=beat.bpm+' BPM · Rhythm settings'
+ $('kitSwingText').textContent=beat.swing+'%'
+ $('kitHint').textContent=(100-beat.feel)+'% taste · '+beat.feel+'% clip timing. '+(prefs.yes||taste.count?'Using your Studio preferences.':'Using starter settings. Rate tunes to personalise them.')
+}
+for(const [k,id] of Object.entries(controls)){
+ $(id).oninput=()=>{beat[k]=+$(id).value;labels();persist()}
+ $(id).onchange=()=>{if(playing)listen(active())}
+}
+$('kitPlay').onclick=()=>playing?stop():listen(active())
+$('kitGenerate').onclick=()=>generate()
+$('kitAdd').onclick=()=>{picker=!picker;stop();showPicker()}
+$('kitKeep').onclick=()=>saveItem()
+$('kitWav').onclick=()=>exportKit(active())
+$('kitNew').onclick=()=>{previous=copy(beat);beat=fresh();picker=true;refresh('Choose a sound.');window.scrollTo(0,0)}
+refresh('Use clips from any of your songs.')
+mode(Boolean(incoming||db.lastKit))
+if(incoming&&lookup(incoming))add(incoming)
+})()
+</script>

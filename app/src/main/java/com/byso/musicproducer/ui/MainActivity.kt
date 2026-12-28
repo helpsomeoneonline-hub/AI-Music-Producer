@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Root() {
+    var beatClip by rememberSaveable { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var diag by rememberSaveable { mutableStateOf(false) }
@@ -113,8 +114,8 @@ private fun Root() {
                     tab == 0 -> SongsScreen(songs, pad) { open = it }
                     tab == 1 -> MixRoot(pad)
                     tab == 2 -> TasteScreen(pad)
-                    tab == 3 -> InspirationScreen(pad)
-                    tab == 4 -> Studio(pad)
+                    tab == 3 -> InspirationScreen(pad) { beatClip = it; tab = 4 }
+                    tab == 4 -> Studio(pad, beatClip) { beatClip = null }
                     diag -> { BackHandler { diag = false }; DiagScreen(pad) { diag = false } }
                     else -> SettingsScreen(pad) { diag = true }
                 }
@@ -186,7 +187,7 @@ private fun SongsScreen(songs: List<Song>, pad: PaddingValues, onOpen: (String) 
 }
 
 @Composable
-private fun InspirationScreen(pad: PaddingValues) {
+private fun InspirationScreen(pad: PaddingValues, makeBeat: (String) -> Unit) {
     val clips by Library.clips.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -198,7 +199,7 @@ private fun InspirationScreen(pad: PaddingValues) {
     LaunchedEffect(now) { val p = now?.second ?: return@LaunchedEffect; delay(300); while (p.playing) delay(100); stop() }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pad.plusEdges(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Title("Inspiration", "Parts you saved, ready for making new songs") }
+        item { Title("Clips", "Play a clip or build a beat with it") }
         if (clips.isEmpty()) item {
             Tray { Text("Nothing saved yet. Open a split song and tap Save next to an instrument you love.", color = C.Ink, fontSize = 15.sp) }
         }
@@ -221,12 +222,16 @@ private fun InspirationScreen(pad: PaddingValues) {
                     }, color = C.Blue, fontSize = 14)
                     Btn3D("Delete", { del = c }, color = C.Muted, fontSize = 14)
                 }
+                Row {
+                    Btn3D("Make a beat", { stop(); makeBeat(c.id) }, Modifier.fillMaxWidth(), color = C.Coral)
+                }
             }
         }
     }
     del?.let { c ->
         AlertDialog(
             onDismissRequest = { del = null }, title = { Text("Delete this part?") },
+            text = { Text("Saved beats and layers using this clip will lose its sound. Export them first if you need a copy.") },
             confirmButton = { TextButton({ if (now?.first == c.id) stop(); Library.removeClip(c.id); del = null }) { Text("Delete") } },
             dismissButton = { TextButton({ del = null }) { Text("Keep") } },
         )
@@ -253,3 +258,4 @@ fun rememberSplitStarter(songId: String): (Int) -> Unit {
     )
     return { s -> secs = s; if (ModelStore.ready(ctx)) go() else confirm = true }
 }
+

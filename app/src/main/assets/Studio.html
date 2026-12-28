@@ -2,7 +2,7 @@
 <style>
 *{box-sizing:border-box}body{background:#f6f4ef;color:#242033;font:15px system-ui;margin:auto;max-width:840px;padding:12px}h1{margin:0;letter-spacing:-1px;font-size:26px}header,.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}header{justify-content:space-between}small,footer{color:#686278;font-size:13px}button,select{font:600 14px system-ui;min-height:41px;border:0;border-radius:11px;color:inherit;background:#ebe8f0;padding:8px 11px;touch-action:manipulation}button:disabled{opacity:.42}button:active{transform:scale(.96)}.on,#play{background:#fe705d;color:#251a20}article{border-radius:18px;background:white;padding:12px;margin:12px 0;box-shadow:0 2px 7px #2723340a}.dark{background:#242138;color:white}.dark button{background:#403c55;color:white}.dark button.on{background:#ff7864;color:#211727}label{display:block;font-size:13px;font-weight:600;flex:1;min-width:110px}input{width:100%;accent-color:#fd725e;margin:10px 0}#grid{overflow:auto;margin:10px -6px;max-height:54vh}#grid>div{display:grid;grid-template-columns:67px repeat(16,minmax(34px,1fr));gap:3px;margin:3px 0}#grid button{border-radius:6px;padding:0;min-height:35px;font-size:12px}#grid button:first-child{position:sticky;left:0;z-index:1;background:#353147}#grid .alt{background:#524d69}#grid button.hit{background:#67dfc4;color:#191430}#grid button.sel{color:#ff907f}#grid .cursor{outline:2px solid white;outline-offset:-2px}#grid .ticks button{min-height:24px;color:#d3cde1}#grid .ticks{position:sticky;top:0;z-index:2;background:#242138}#status{display:block;min-height:20px;margin:6px 0}footer{line-height:1.5}#mix{margin-top:10px}b{font-weight:700}#play{min-width:84px}
 #discover{background:#242138;color:white;margin-top:6px}#discover small{color:#d3cde1}#generate{background:#66e3c4;flex:1;font-size:17px}#discover button,#discover select{color:#242138}#discover .row{margin:7px 0}#discover button{flex:auto}#like{background:#ff947e}#discover summary{cursor:pointer;font-weight:600;padding:8px 0}#collection{max-height:250px;overflow:auto}#collection button{font-size:13px;padding:6px}#bars button{min-height:34px;padding:6px}#bars{margin-top:6px}
-</style></head><body>
+</style></head><body><main id="synthStudio">
 <header><h1>Studio</h1><button id="play">▶ Play</button></header>
 <small id="status" role="status">Choose a mode to get started</small>
 <article id="discover"><div class="row"><b>Tune discovery</b><select id="mode" aria-label="Generator mode" style="margin-left:auto"><option value="free">Free · offline</option><option value="ai">AI · paid API</option></select></div>
@@ -24,7 +24,7 @@
 'use strict'
 const $=id=>document.getElementById(id),names=['Kick','Snare','Hats','808','Keys','Lead'],notes=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'],base=[36,38,42,36,60,72],range=n=>Array.from({length:n},(_,i)=>i)
 const native=window.Producer,copy=o=>JSON.parse(JSON.stringify(o))
-function message(s){$('status').textContent=s}
+function message(s){$('status').textContent=s;if($('beatNotice'))$('beatNotice').textContent=s}
 function read(){try{return JSON.parse(native?native.read():localStorage.getItem('producer.v1'))}catch{return null}}
 let state=read()||{song:{bpm:98,swing:10,parts:names.map((name,i)=>({v:[85,60,36,72,44,42][i],echo:0,room:0,mute:false,lock:false,seq:range(16).map(j=>[ [0,6,10],[4,12],[0,2,4,6,8,10,12,14],[0,6,10,14],[0,7,12],[2,5,9,11,14] ][i].includes(j)?base[i]+(i<3?0:[0,3,7,10][Math.floor(j/4)]):0)}))},target:[4,2,8,4,4,5],fav:null}
 let song=state.song,track=0,roll=false,history=[],ctx,src,timer,revision=0,pending
@@ -283,10 +283,10 @@ function start(){
  src=ctx.createBufferSource();src.buffer=buf;src.loop=true;src.connect(ctx.destination);let t=ctx.currentTime;src.start(t);$('play').textContent='■ Stop'
  timer=setInterval(()=>{let j=((ctx.currentTime-t)%buf.duration)*size()/buf.duration,h=Math.floor(j);if(stepTime(h)>j)h--;document.querySelectorAll('[data-step]').forEach(b=>b.classList.toggle('cursor',+b.dataset.step===h-bar*16))},40)
  }catch(e){stopLoop();message('Playback unavailable. Try WAV export.')}}
-function wav(){
- let samples=render(),u=new Uint8Array(44+2*samples.length),d=new DataView(u.buffer)
+function wav(samples=render(),rate=sr){
+ let u=new Uint8Array(44+2*samples.length),d=new DataView(u.buffer)
  for(let [off,str] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])for(let k=0;k<str.length;k++)u[off+k]=str.charCodeAt(k)
- for(let [off,v] of [[4,u.length-8],[16,16],[24,sr],[28,sr*2],[40,u.length-44]])d.setUint32(off,v,true)
+ for(let [off,v] of [[4,u.length-8],[16,16],[24,rate],[28,rate*2],[40,u.length-44]])d.setUint32(off,v,true)
  for(let [off,v] of [[20,1],[22,1],[32,2],[34,16]])d.setUint16(off,v,true)
  samples.forEach((v,i)=>d.setInt16(44+2*i,Math.round(v*32767),true));return u
 }
@@ -297,8 +297,7 @@ function midi(){
  events.sort((a,b)=>a[0]-b[0]).forEach(([t,...e])=>{delta(t);body.push(...e)});delta(size()*120);body.push(255,47,0)
  return Uint8Array.from([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,0,0,body.length>>8,body.length&255,...body])
 }
-function output(ext){
- let bytes=ext==='wav'?wav():midi()
+function output(ext,bytes=ext==='wav'?wav():midi()){
  if(native){let s='';for(let j=0;j<bytes.length;j+=8192)s+=String.fromCharCode(...bytes.subarray(j,j+8192));native.exportLoop(ext,btoa(s));return}
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:ext==='wav'?'audio/wav':'audio/midi'}));a.download='Loop-'+song.bpm+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
@@ -349,5 +348,6 @@ $('swing').oninput=()=>$('swingVal').textContent=$('swing').value
 $('wav').onclick=()=>output('wav');$('midi').onclick=()=>output('mid')
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopLoop()})
 draw()
-</script></body></html>
+</script></main><!--beat-kit--></body></html>
+
 
