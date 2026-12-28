@@ -71,14 +71,7 @@ jobs:
             grep -oE 'text="[^"]+"' screen.xml || true
             adb logcat -b crash -d | tail -40
             adb shell pidof com.byso.musicproducer
-            python3 - <<'PY'
-            exec(open('.github/studio-smoke.py').read().split("find('Studio')")[0])
-            find('Studio')
-            find('My beats')
-            find('Sync beats', False)
-            find('Tune Studio')
-            find('Generate Tune', False)
-            PY
+            python3 .github/beat-upgrade.py
             grep -o 'Studio' screen.xml || echo 'Studio label not detected'
             grep -o 'Mixer' screen.xml || echo 'Mixer label not detected'
       - name: Release verified upgrade
@@ -90,5 +83,6 @@ jobs:
           gh release create v0.2.30-studio "$file" --target "$GITHUB_SHA" --title "AI Music Producer Studio 0.2.30" --notes "Includes the existing Studio and Mixer, My beats, clip sampling, beat sync, reusable layers and WAV export. ARM64. Optional AI uses keys in Settings." --latest=false
           curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.2.30-studio/$file" -o downloaded.apk
           cmp studio.apk downloaded.apk
+
 
 
