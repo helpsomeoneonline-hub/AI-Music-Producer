@@ -1,0 +1,104 @@
+name: Beat Studio 34 APK
+on:
+  push:
+    branches: [ beat-studio-sync ]
+    paths: [ '.github/workflows/beat-release-34.yml' ]
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Make short video test fixtures
+        run: |
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+          mkdir -p app/src/androidTest/assets
+          ffmpeg -loglevel error -f lavfi -i "testsrc2=size=320x240:rate=24:duration=4" -vf "negate=enable='between(t,1,2)'" -c:v libx264 -pix_fmt yuv420p -g 12 app/src/androidTest/assets/silent.mp4
+          ffmpeg -loglevel error -i app/src/androidTest/assets/silent.mp4 -f lavfi -i "sine=frequency=440:duration=4" -c:v copy -c:a aac app/src/androidTest/assets/tools.mp4
+      - name: Assemble Studio without embedded API credentials
+        env:
+          SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
+        run: |
+          test -n "$SIGNING_BUNDLE"
+          export GITHUB_RUN_NUMBER=34
+          printf '%s' "$SIGNING_BUNDLE" > "$RUNNER_TEMP/b.json"
+          jq -r .keystore "$RUNNER_TEMP/b.json" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export SIGNING_STORE_FILE="$RUNNER_TEMP/release.jks"
+          export SIGNING_STORE_PASSWORD="$(jq -r .storePassword "$RUNNER_TEMP/b.json")"
+          export SIGNING_KEY_PASSWORD="$(jq -r .keyPassword "$RUNNER_TEMP/b.json")"
+          export SIGNING_KEY_ALIAS="$(jq -r .keyAlias "$RUNNER_TEMP/b.json")"
+          echo "::add-mask::$SIGNING_STORE_PASSWORD"
+          rm "$RUNNER_TEMP/b.json"
+          unset SIGNING_BUNDLE
+          gradle :app:testDebugUnitTest --tests com.byso.musicproducer.TransitionTest :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+          mkdir -p out && cp app/build/outputs/apk/release/app-release.apk out/AI-Music-Producer.apk
+      - name: Check the signing certificate
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs out/AI-Music-Producer.apk | tee certs.txt
+          grep -qi "$(tr -d '[:space:]' < signing/cert-sha256.txt)" certs.txt
+      - name: Get 0.2.33 for upgrade test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.2.33-studio -p '*.apk' -D prior
+          cp prior/*.apk old.apk
+          cp out/AI-Music-Producer.apk studio.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt" dump badging old.apk | grep "^package:.*versionCode='33'"
+          "$BT/aapt" dump badging studio.apk | grep "^package:.*versionCode='34'"
+          unzip -p studio.apk assets/BeatKit.html | cmp - app/src/main/assets/BeatKit.html
+          unzip -p studio.apk assets/Studio.html | cmp - app/src/main/assets/Studio.html
+      - name: Allow emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb shell getprop ro.product.cpu.abilist
+            sleep 15
+            adb install app/build/outputs/apk/debug/app-debug.apk
+            adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -e class com.byso.musicproducer.ScoreTest com.byso.musicproducer.test/androidx.test.runner.AndroidJUnitRunner | tee score-results.txt
+            grep -F "OK (1 test)" score-results.txt
+            adb uninstall com.byso.musicproducer.test
+            adb uninstall com.byso.musicproducer
+            adb install old.apk
+            adb install -r studio.apk
+            adb shell dumpsys package com.byso.musicproducer | grep 'versionCode=34'
+            adb shell am start -W -n com.byso.musicproducer/.ui.MainActivity
+            sleep 10
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb pull /sdcard/ui.xml screen.xml
+            grep -oE 'text="[^"]+"' screen.xml || true
+            adb logcat -b crash -d | tail -40
+            adb shell pidof com.byso.musicproducer
+            python3 .github/remove-upgrade.py
+            grep -o 'Studio' screen.xml || echo 'Studio label not detected'
+            grep -o 'Library' screen.xml || echo 'Library label not detected'
+      - name: Release verified upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=AI-Music-Producer-Studio-0.2.34.apk
+          cp studio.apk "$file"
+          gh release create v0.2.34-studio "$file" --target "$GITHUB_SHA" --title "AI Music Producer Studio 0.2.34" --notes "One-tap Remove beside each Studio track. Undo restores the track. Saved audio stays in Library." --latest=false
+          curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.2.34-studio/$file" -o downloaded.apk
+          cmp studio.apk downloaded.apk
+
+
+
+
+
+

@@ -267,7 +267,7 @@ private fun MixerPage(u: MixUi, pad: PaddingValues, go: (Int) -> Unit) {
                 Label("Start your mix", 18); Small("Add a song, then tap ♥ Like while it plays. Hold ♥ for manual selection. For an ad, choose Video beat.")
                 Knob("Add songs", { go(1) }, Modifier.fillMaxWidth(), Ic.Note, "Add songs", M.Pink, 56.dp, 17)
             }
-            u.mix.tracks.forEachIndexed { i, t -> Track(u, t, i) }
+            u.mix.tracks.forEachIndexed { i, t -> androidx.compose.runtime.key(t.id) { Track(u, t, i) } }
         }
         if (u.cutMode) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             fun time(f: Long?) = f?.let { "%d:%05.2f".format(it / RATE / 60, it / RATE.toDouble() % 60) }
@@ -338,7 +338,25 @@ private fun Track(u: MixUi, t: MixTrack, i: Int) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.Tray).border(3.dp, if (on) M.Blue else Color.Transparent, RoundedCornerShape(18.dp)).padding(6.dp, 6.dp, 6.dp, 9.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(if (on) 80.dp else 48.dp).clip(RoundedCornerShape(12.dp)).background(M.Lane)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(12.dp).background(color, RoundedCornerShape(6.dp)))
+            Text(t.title, Modifier.weight(1f), color = M.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    u.hearAlone(null)
+                    u.remove(t.id)
+                    if (u.mix.end == 0L) { u.player.pause(); u.jump(0) }
+                    else if (u.frame > u.mix.end) u.jump(u.mix.end)
+                },
+                modifier = Modifier.height(48.dp).semantics { contentDescription = "Remove track ${i + 1} from mix" },
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                    containerColor = Color(0xFFFFE4EB), contentColor = Color(0xFFA01439))
+            ) { Text("Remove", fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+        }
+        Box(Modifier.fillMaxWidth().height(if (on) 64.dp else 48.dp).clip(RoundedCornerShape(12.dp)).background(M.Lane)) {
             val p = u.peaks[t.id]
             // The loudest moment of the whole song sets the scale.
             val top = remember(p) { p?.let { r -> var m = 1; for (k in r[0].indices) { var s = 0; for (q in r) s += q[k].toInt() and 255; if (s > m) m = s }; m } ?: 1 }
@@ -384,7 +402,6 @@ private fun Track(u: MixUi, t: MixTrack, i: Int) {
             }
             // Drawn on its own so the graph isn't redrawn while playing.
             Canvas(Modifier.fillMaxSize()) { val x = (u.frame - u.left).toFloat() / u.span * size.width; if (x in 0f..size.width) drawLine(M.Ink, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx()) }
-            Text(t.title, Modifier.padding(start = 30.dp, top = 3.dp).widthIn(max = 190.dp).background(color, RoundedCornerShape(6.dp)).padding(horizontal = 4.dp), color = M.Ink, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             for (s in PART_ORDER) {
