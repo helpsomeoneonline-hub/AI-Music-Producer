@@ -48,7 +48,12 @@ class StudioTest {
     private fun find(d: String) = rule.onAllNodes(hasContentDescription(d)).onFirst()
     private fun press(d: String) { until(d) { any(d) }; runCatching { find(d).performScrollTo() }; find(d).performTouchInput { down(center); advanceEventTime(60); up() }; rule.waitForIdle() }
     private fun slide(d: String, ax: Float, bx: Float, ay: Float = 0.6f, by: Float = 0.6f) { runCatching { find(d).performScrollTo() }; find(d).performTouchInput { down(Offset(width * ax, height * ay)); for (i in 1..12) moveTo(Offset(width * (ax + (bx - ax) * i / 12), height * (ay + (by - ay) * i / 12))); up() }; rule.waitForIdle() }
-    private fun mix(): Mix { Thread.sleep(900); return Mix.from(org.json.JSONObject(File(ctx.filesDir, "mix/mix.json").readText())) }
+    /** The saved mix, once nothing is still being worked out. */
+    private fun mix(): Mix {
+        val f = File(ctx.filesDir, "mix/mix.json"); var was = ""; val end = System.currentTimeMillis() + 60_000
+        while (System.currentTimeMillis() < end) { rule.waitForIdle(); Thread.sleep(900); val now = f.readText(); if (now == was && !any("Stop")) break; was = now }
+        return Mix.from(org.json.JSONObject(f.readText()))
+    }
 
     private fun song(name: String, hz: Double): String {
         val n = RATE * 20
