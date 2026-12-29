@@ -90,8 +90,10 @@ object Remix {
                 for (i in 1 until env.size) { val r = sqrt(env[i]) - sqrt(env[i - 1]); if (r > best) { best = r; bi = i } }
                 start[c] = max(0L, from + (bi - 1) * 110L)
             }
-            // The first beat of the bar carries the most low end.
-            val phase = (0..3).maxByOrNull { p -> var t = 0.0; var k = p * 4; while (k < cells) { t += low[k]; k += 16 }; t / ((cells - p * 4) / 16.0) }!!
+            // The bar starts where the low end is strongest and, more tellingly, where the chords change.
+            val kicks = DoubleArray(4) { p -> var t = 0.0; var k = p * 4; while (k < cells) { t += low[k]; k += 16 }; t / ((cells - p * 4) / 16.0) }
+            val turns = Cover.turns(s.dir, first, len, cells / 4, stop)
+            val phase = (0..3).maxByOrNull { p -> kicks[p] / kicks.maxOrNull()!!.coerceAtLeast(1e-9) + 1.5 * turns[p] / turns.maxOrNull()!!.coerceAtLeast(1e-9) }!!
             first += phase * len
             val shift = phase * 4; val bars = (cells - shift) / 16
             val level = (PLAYED + Stem.BASS + Stem.DRUMS).associateWith { stem ->

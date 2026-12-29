@@ -208,6 +208,7 @@ fun SettingsScreen(pad: PaddingValues, onDiag: () -> Unit) {
             Card3D { SwitchRow("Hum a melody", "Shows a humming recorder on the mixer's Songs page.", hum) { hum = it; com.byso.musicproducer.mix.Extras.setHum(ctx, it) } }
         }
         item { StorageCard() }
+        item { Small("Instrument recordings: Fluid R3 GM by Frank Wen, CC BY 3.0.") }
         item {
             Card3D {
                 Head("Diagnostics")

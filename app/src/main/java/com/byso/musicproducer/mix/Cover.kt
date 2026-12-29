@@ -190,6 +190,22 @@ object Cover {
         return out
     }
 
+    /** How much the harmony changes on each of the four beats, on average. */
+    internal fun turns(dir: File, first: Double, len: Double, beats: Int, stop: () -> Boolean): DoubleArray {
+        val rs = listOf(Stem.GUITAR, Stem.PIANO, Stem.OTHER).map { WavReader(File(dir, it.fileName)) }; val bass = WavReader(File(dir, Stem.BASS.fileName))
+        try {
+            val fft = Fft(2048); val buf = ShortArray(2048 * 2 * 4); val sum = DoubleArray(4); val n = IntArray(4); var was: DoubleArray? = null
+            for (b in 0 until min(beats, 480)) {
+                if (stop()) throw CancellationException("Stopped")
+                val at = (first + b * len + len * 0.1).toLong(); val v = DoubleArray(24)
+                fft.notes(listOf(bass), at, 4, buf).forEachIndexed { i, x -> if (i < 36) v[i % 12] += x.toDouble() }; fft.notes(rs, at, 4, buf).forEachIndexed { i, x -> if (i in 24..64) v[12 + i % 12] += x.toDouble() }
+                for (h in 0..1) { val t = sqrt((0..11).sumOf { v[h * 12 + it] * v[h * 12 + it] }).coerceAtLeast(1e-6); for (i in 0..11) v[h * 12 + i] /= t }
+                was?.let { w -> sum[b % 4] += 2 - v.indices.sumOf { v[it] * w[it] }; n[b % 4]++ }; was = v
+            }
+            return DoubleArray(4) { sum[it] / max(1, n[it]) }
+        } finally { rs.forEach { it.close() }; bass.close() }
+    }
+
     /** One chord for each half bar: 0..11 major, 12..23 minor. */
     internal fun chords(dir: File, from: Long, grid: Double, half: Double, count: Int, key: Int, stop: () -> Boolean): List<Int> {
         val rs = listOf(Stem.GUITAR, Stem.PIANO, Stem.OTHER).map { WavReader(File(dir, it.fileName)) }; val bass = WavReader(File(dir, Stem.BASS.fileName))
