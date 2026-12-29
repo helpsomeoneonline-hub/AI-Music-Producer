@@ -24,7 +24,7 @@ start()
 if sys.argv[1]=='old':
  find('Make beat'); find('Tune Studio',False); shot('oldbeat'); find('Tune Studio'); find('Add tune to timeline'); find('Song 1, Beat',False)
 else:
- assert 'versionCode=35' in adb('dumpsys','package','com.byso.musicproducer')
+ assert 'versionCode=36' in adb('dumpsys','package','com.byso.musicproducer')
  find('Song 1, Beat',False); find('Song 1, Beat'); find('Drums part',False)
  find('Menu'); find('Beat maker, all'); find('Tune Studio',False); shot('newbeat'); find('My beats'); find('Sync beats',False); shot('newbeat2'); find('Back to my mix')
  start(); find('Song 1, Beat',False)

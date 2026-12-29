@@ -116,6 +116,18 @@ class StudioTest {
         val k = mix().tracks.size; press("Use this beat"); until("a beat in the mix", 60_000) { mix().tracks.size == k + 1 }
         assertTrue(mix().tracks.last().title.startsWith("Beat ·")); assertTrue("beat length", mix().tracks.last().src > RATE * 20L); shot("18-beat-added")
 
+        // A new song out of two others, then another take, then the safer kind
+        for (id in listOf(a, b)) File(Library.dir(id), "song.json").let { f -> f.writeText(f.readText().replace("Made in this app", "Test band")) }
+        Library.init(ctx)
+        press("Songs"); press("Make a song from my songs"); shot("27-remix"); if (rule.onAllNodes(hasText("1.  Sunset Road")).fetchSemanticsNodes().isEmpty()) rule.onAllNodes(hasText("Sunset Road", substring = true)).onFirst().performClick()
+        rule.onAllNodes(hasText("Island Night")).onFirst().performClick(); press("Both"); shot("28-remix-two"); press("15 seconds"); press("Make it")
+        until("a new song", 120_000) { any("Try another") }; shot("29-remixed")
+        val r = mix().tracks.last(); assertTrue(r.title, r.title.startsWith("Remix ·") && "Sunset Road" in r.title && "Island Night" in r.title)
+        assertTrue("originals off", mix().tracks.filter { it.songId == a || it.songId == b }.all { t -> t.on.none { it } }); assertTrue(r.src in RATE * 12L..RATE * 19L)
+        val had = mix().tracks.size; press("Try another"); until("another take", 120_000) { !any("Stop") && mix().tracks.last().songId != r.songId }; assertEquals(had, mix().tracks.size)
+        press("Play mix"); Thread.sleep(1500); press("Pause mix")
+        press("Undo"); press("Undo"); assertEquals(k + 1, mix().tracks.size); assertTrue(mix().tracks[0].on.all { it }); press("Song ${k + 1}, ${mix().tracks.last().title}")
+
         // Remove, then bring back
         press("Remove track ${k + 1} from mix"); assertEquals(k, mix().tracks.size); press("Undo"); assertEquals(k + 1, mix().tracks.size)
         press("Add"); shot("19-tray"); press("Add"); shot("20-tray-hidden"); press("Sound"); press("Zoom"); press("Zoom"); shot("21-zoom"); press("Zoom"); press("Zoom")

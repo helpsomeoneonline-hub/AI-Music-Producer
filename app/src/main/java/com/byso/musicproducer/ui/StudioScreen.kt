@@ -209,6 +209,7 @@ internal fun StudioPage(u: MixUi, pad: PaddingValues, beatMaker: () -> Unit, lea
                 if (u.busy != null) Knob("Stop", { u.stopWork() }, Modifier.width(66.dp), text = "Stop", height = 40.dp, size = 14)
                 else if (splitError != null) Knob("OK", { SplitService.clearError() }, Modifier.width(56.dp), text = "OK", height = 40.dp, size = 14)
                 else if (u.problem != null) Knob("OK", { u.problem = null }, Modifier.width(56.dp), text = "OK", height = 40.dp, size = 14)
+                else if (u.remade != null) Knob("Try another", { u.remix() }, Modifier.width(112.dp), text = "Try another", active = M.Green, height = 40.dp, size = 14)
                 else if (u.looping) Knob("Stop loop", { u.jump(u.frame) }, Modifier.width(96.dp), text = "Stop loop", active = M.Green, height = 40.dp, size = 14)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -225,7 +226,7 @@ internal fun StudioPage(u: MixUi, pad: PaddingValues, beatMaker: () -> Unit, lea
             }
             if (tool != "") Sunk(Modifier.height(174.dp)) {
                 when (tool) {
-                    "add" -> AddTray(u, addTab, { addTab = it }, adder, moments, beatMaker)
+                    "add" -> AddTray(u, addTab, { addTab = it }, adder, moments, beatMaker) { u.player.pause(); sheet = "remix" }
                     "sound" -> if (chosen == null) NoSong { scroll(0) } else SoundTray(u, chosen)
                     "cut" -> if (chosen == null) NoSong { scroll(0) } else CutTray(u, chosen)
                     "blend" -> BlendTray(u, pair)
@@ -252,7 +253,7 @@ internal fun StudioPage(u: MixUi, pad: PaddingValues, beatMaker: () -> Unit, lea
                     .pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (sheet == "save") SaveSheet(u) { sheet = ""; scroll(4) } else {
+                if (sheet == "remix") RemixSheet(u) { sheet = ""; use("sound"); u.remix() } else if (sheet == "save") SaveSheet(u) { sheet = ""; scroll(4) } else {
                     Label("More", 21)
                     fun go(t: Int, l: Int) { u.player.pause(); sheet = ""; leave(t, l) }
                     Choice("My songs", "Split, delete, and Like or Not for me") { go(0, 0) }
@@ -290,6 +291,49 @@ private fun Choice(title: String, note: String, on: Boolean = false, go: () -> U
     Text(note, color = if (on) Color.White else M.Soft, fontSize = 14.sp, fontWeight = FontWeight.Bold)
 }
 
+/** One or two songs in, one new instrumental out. */
+@Composable
+private fun RemixSheet(u: MixUi, make: () -> Unit) {
+    val songs by Library.songs.collectAsStateWithLifecycle()
+    val list = songs.filter { it.isSplit && it.artist != "Made in this app" }
+    val picks = u.remixSongs.filter { id -> list.any { it.id == id } }
+    LaunchedEffect(Unit) {
+        // Start with the song already in the mix.
+        if (picks.isEmpty()) u.remixSongs = u.mix.tracks.map { it.songId }.filter { id -> list.any { it.id == id } }.distinct().take(1)
+    }
+    Label("Make a new song", 21)
+    MixNote("Pick one or two songs. The app uses their instruments and leaves the voices out.")
+    if (list.isEmpty()) MixNote("No songs are ready yet. Add one from your phone first. It has to be split before it can be used.")
+    Column(Modifier.heightIn(max = 250.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        list.forEach { s ->
+            key(s.id) {
+                val n = picks.indexOf(s.id)
+                Choice((if (n >= 0) "${n + 1}.  " else "") + s.title, clock(s.durationMs), n >= 0) {
+                    u.remixSongs = if (n >= 0) picks - s.id else (picks + s.id).takeLast(2)
+                }
+            }
+        }
+    }
+    if (picks.size == 2) {
+        Label("Which song leads?", 16)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("Song 1", u.remixLead == com.byso.musicproducer.mix.Remix.Lead.FIRST, Modifier.weight(1f)) { u.remixLead = com.byso.musicproducer.mix.Remix.Lead.FIRST }
+            Chip("Both", u.remixLead == com.byso.musicproducer.mix.Remix.Lead.BOTH, Modifier.weight(1f)) { u.remixLead = com.byso.musicproducer.mix.Remix.Lead.BOTH }
+            Chip("Song 2", u.remixLead == com.byso.musicproducer.mix.Remix.Lead.SECOND, Modifier.weight(1f)) { u.remixLead = com.byso.musicproducer.mix.Remix.Lead.SECOND }
+        }
+        MixNote("The leader sets the speed, key and groove. " + if (u.remixReal) "Both songs lend their instruments." else "")
+    }
+    Label("Sounds", 16)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chip("Real sounds", u.remixReal, Modifier.weight(1f)) { u.remixReal = true }
+        Chip("Same feel", !u.remixReal, Modifier.weight(1f)) { u.remixReal = false }
+    }
+    MixNote(if (u.remixReal) "Plays real pieces of your songs. Ads that use them can be muted or taken down." else "Copies only the speed. New notes, with the app's own sounds. Safer for ads.")
+    if (u.mix.video != null && u.mix.videoFrames > 0) MixNote("It will run ${u.mix.videoFrames / RATE} seconds, to match your video" + if (u.mix.cues.isNotEmpty()) " and its ${u.mix.cues.size} big moments." else ".")
+    else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(15, 30, 60).forEach { s -> Chip("$s seconds", u.remixSecs == s, Modifier.weight(1f)) { u.remixSecs = s } } }
+    Knob("Make it", { if (picks.isNotEmpty()) make() }, Modifier.fillMaxWidth(), text = if (picks.isEmpty()) "Pick a song first" else "Make it", active = M.Pink.takeIf { picks.isNotEmpty() }, height = 58.dp, size = 18)
+}
+
 @Composable
 private fun SaveSheet(u: MixUi, addVideo: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(u.mix.name) }
@@ -306,7 +350,7 @@ private fun SaveSheet(u: MixUi, addVideo: () -> Unit) {
 }
 
 @Composable
-private fun AddTray(u: MixUi, tab: Int, set: (Int) -> Unit, adder: Adder, moments: Moments, beatMaker: () -> Unit) {
+private fun AddTray(u: MixUi, tab: Int, set: (Int) -> Unit, adder: Adder, moments: Moments, beatMaker: () -> Unit, remix: () -> Unit) {
     val ctx = LocalContext.current
     Tabs(listOf("Songs", "Beat", "Hum", "Liked", "Video"), tab, set)
     when (tab) {
@@ -314,6 +358,7 @@ private fun AddTray(u: MixUi, tab: Int, set: (Int) -> Unit, adder: Adder, moment
             val songs by Library.songs.collectAsStateWithLifecycle(); val job by SplitService.job.collectAsStateWithLifecycle()
             Across {
                 Knob("Pick from my phone", adder.pick, Modifier.width(108.dp), text = "Pick from my phone", active = M.Pink, height = 102.dp)
+                Knob("Make a song from my songs", remix, Modifier.width(118.dp), text = "Make a new song from mine", active = M.Green, height = 102.dp)
                 // Your own songs first, then sounds the app made.
                 songs.sortedBy { it.artist == "Made in this app" }.forEach { s ->
                     key(s.id) {
@@ -325,7 +370,7 @@ private fun AddTray(u: MixUi, tab: Int, set: (Int) -> Unit, adder: Adder, moment
                 }
             }
         }
-        1 -> BeatTray(u, beatMaker)
+        1 -> BeatTray(u, beatMaker, remix)
         2 -> if (Extras.hum(ctx)) HumTray(u) else MixNote("Humming is switched off in Settings.")
         3 -> {
             var list by remember { mutableStateOf(emptyList<Moment>()) }
@@ -376,12 +421,12 @@ private fun Card(title: String, note: String, action: String, label: String, go:
 }
 
 @Composable
-private fun BeatTray(u: MixUi, beatMaker: () -> Unit) {
+private fun BeatTray(u: MixUi, beatMaker: () -> Unit, remix: () -> Unit) {
     val q = remember { QuickBeat() }
     var style by rememberSaveable { mutableStateOf("Soca") }
     // The song and the new beat shouldn't play over each other.
     LaunchedEffect(u.playing) { if (u.playing) q.run("stopLoop()") }
-    Across { STYLES.forEach { s -> Chip(s, s == style, Modifier.width((26 + s.length * 9).dp), Color(0xFFC2410C)) { style = s; q.made = false } }; Chip("All controls", false, Modifier.width(118.dp), go = beatMaker) }
+    Across { Chip("From my songs", true, Modifier.width(134.dp), M.Green, remix); STYLES.forEach { s -> Chip(s, s == style, Modifier.width((26 + s.length * 9).dp), Color(0xFFC2410C)) { style = s; q.made = false } }; Chip("All controls", false, Modifier.width(118.dp), go = beatMaker) }
     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         Knob("Make a beat", {
             if (q.ready) {
