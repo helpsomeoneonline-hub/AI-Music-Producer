@@ -129,7 +129,7 @@ class StudioTest {
         rule.onAllNodes(hasText("Back to my mix", substring = true)).onFirst().performClick(); until("the mix again") { any("Song 2, Island Night") }
         press("Menu"); rule.onAllNodes(hasText("My Taste")).onFirst().performClick(); until("taste") { text("Back to my mix") }; shot("25-taste")
         rule.onAllNodes(hasText("Back to my mix", substring = true)).onFirst().performClick(); until("the mix again") { any("Song 2, Island Night") }
-        press("Menu"); rule.onAllNodes(hasText("Beat maker, all controls")).onFirst().performClick(); Thread.sleep(2500); shot("26-beat-maker"); press("Back to my mix"); until("the mix again") { any("Song 2, Island Night") }
+        press("Menu"); rule.onAllNodes(hasText("Beat maker, all controls")).onFirst().performClick(); Thread.sleep(9000); shot("26-beat-maker"); press("Back to my mix"); until("the mix again") { any("Song 2, Island Night") }
         assertNotNull(mix())
     }
 }

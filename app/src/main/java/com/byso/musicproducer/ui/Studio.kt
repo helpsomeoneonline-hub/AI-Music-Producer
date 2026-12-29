@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.byso.musicproducer.taste.Keys
@@ -143,9 +145,11 @@ internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit, m
             }
         }
     }
-    AndroidView(modifier = if (quick != null) Modifier.size(1.dp) else Modifier.padding(pad).fillMaxSize(), factory = { context ->
+    AndroidView(modifier = if (quick != null) Modifier.size(1.dp).clipToBounds().alpha(0f) else Modifier.padding(pad).fillMaxSize().clipToBounds(), factory = { context ->
         WebView(context).apply {
             web = this
+            // Never paint outside its own space.
+            clipToOutline = true; outlineProvider = android.view.ViewOutlineProvider.BOUNDS
             settings.javaScriptEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             settings.allowFileAccess = false

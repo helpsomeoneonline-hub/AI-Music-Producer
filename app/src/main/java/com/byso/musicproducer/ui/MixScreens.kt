@@ -372,7 +372,10 @@ internal fun Track(u: MixUi, t: MixTrack, i: Int, joins: List<com.byso.musicprod
                     val x = (j.b.x - u.left).toFloat() / u.span * wide
                     if (x >= 0 && x <= wide) Box(
                         // Beside the song's start when there is room, so its trim end stays free.
-                        Modifier.offset { val s = 66.dp.toPx(); IntOffset((if (x > s) x - s else (x + 28.dp.toPx()).coerceAtMost(wide - s)).roundToInt(), 0) }
+                        Modifier.offset {
+                            val s = 66.dp.toPx(); val e = (j.b.end - u.left).toFloat() / u.span * wide
+                            IntOffset((if (x >= s) x - s else if (e + s <= wide) e + 4.dp.toPx() else (x + 28.dp.toPx()).coerceAtMost(wide - s)).roundToInt(), 0)
+                        }
                             .align(Alignment.CenterStart).size(62.dp, 44.dp)
                             .clip(RoundedCornerShape(14.dp)).background(if (blending == j.b.id) M.Green else M.Ink)
                             .semantics { contentDescription = "Blend into ${t.title}"; role = Role.Button; onClick { onJoin(j); true } }.tap { onJoin(j) },
