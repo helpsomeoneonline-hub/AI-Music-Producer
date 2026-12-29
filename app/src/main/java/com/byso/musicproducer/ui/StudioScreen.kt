@@ -246,7 +246,7 @@ internal fun StudioPage(u: MixUi, pad: PaddingValues, beatMaker: () -> Unit, lea
             }
         }
         if (sheet != "") {
-            Box(Modifier.fillMaxSize().background(Color(0x7317213F)).pointerInput(Unit) { detectTapGestures { sheet = "" } }.semantics { contentDescription = "Close" })
+            Box(Modifier.fillMaxSize().background(Color(0x7317213F)).pointerInput(Unit) { detectTapGestures { sheet = "" } }.semantics { contentDescription = "Tap outside to close" })
             Column(
                 Modifier.align(Alignment.BottomCenter).padding(pad).padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(M.Bg)
                     .pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(16.dp),

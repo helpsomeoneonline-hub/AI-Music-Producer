@@ -87,7 +87,7 @@ class StudioTest {
         // Cut
         press("Cut"); shot("06-cut"); slide("Timeline", 0.02f, 0.2f, 0.5f, 0.5f)
         press("Split here"); assertEquals(2, mix().clips.count { it.track == m.tracks[0].id }); press("Undo")
-        press("Cut a piece out"); press("Start here"); slide("Timeline", 0.2f, 0.3f, 0.5f, 0.5f); press("End "); shot("07-cut-piece"); press("Cut it out")
+        press("Cut a piece out"); press("Start here"); slide("Timeline", 0.2f, 0.3f, 0.5f, 0.5f); press("End here"); shot("07-cut-piece"); press("Cut it out")
         assertEquals(2, mix().clips.count { it.track == m.tracks[0].id }); press("Undo"); press("Done cutting"); press("Later"); press("Undo"); press("Snap is on"); press("Snap is off")
 
         // Blend

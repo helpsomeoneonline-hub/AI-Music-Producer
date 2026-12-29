@@ -366,7 +366,7 @@ internal fun Track(u: MixUi, t: MixTrack, i: Int, joins: List<com.byso.musicprod
                 val head = u.mix.clips.filter { it.track == t.id }.minByOrNull { it.x }
                 if (!on && head != null) {
                     val x = ((head.x - u.left).toFloat() / u.span * wide).coerceAtLeast(0f)
-                    if (x < wide * 0.8f) Text(t.title, Modifier.offset { IntOffset((x + 18.dp.toPx()).roundToInt(), 0) }.widthIn(max = 170.dp), color = M.Ink, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (x < wide * 0.8f) Text(t.title, Modifier.offset { IntOffset((x + 15.dp.toPx()).roundToInt(), 3.dp.roundToPx()) }.widthIn(max = 170.dp).background(color, RoundedCornerShape(bottomEnd = 8.dp)).padding(horizontal = 4.dp), color = M.Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 for (j in joins) {
                     val x = (j.b.x - u.left).toFloat() / u.span * wide
