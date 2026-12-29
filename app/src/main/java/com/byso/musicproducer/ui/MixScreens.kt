@@ -193,7 +193,7 @@ internal fun Sunk(modifier: Modifier = Modifier, content: @Composable () -> Unit
 
 @Composable internal fun Label(t: String, size: Int = 15, color: Color = M.Ink) = Text(t, color = color, fontSize = size.sp, fontWeight = FontWeight.ExtraBold)
 @Composable internal fun Heading(t: String) = Label(t, 18)
-@Composable internal fun Small(t: String) = Text(t, color = M.Soft, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+@Composable internal fun MixNote(t: String) = Text(t, color = M.Soft, fontSize = 14.sp, fontWeight = FontWeight.Bold)
 
 internal fun fine(f: Long): String { val t = f * 10 / RATE; return "%d:%02d.%d".format(t / 600, t / 10 % 60, t % 10) }
 
@@ -224,7 +224,7 @@ fun MixRoot(pad: PaddingValues, clipId: String?, consumed: () -> Unit, leave: (I
     if (beats) BackHandler { beats = false }
     Box(Modifier.fillMaxSize().background(M.Bg)) {
         when {
-            u == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Small("Opening your mix...") }
+            u == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { MixNote("Opening your mix...") }
             beats -> Column(Modifier.fillMaxSize().padding(pad)) {
                 PageTop("Beat maker") { beats = false }
                 Studio(PaddingValues(0.dp), clipId, consumed, u) { beats = false }
@@ -449,7 +449,7 @@ private fun PageTop(title: String, back: () -> Unit) = Row(verticalAlignment = A
 
 @Composable
 fun SwitchRow(title: String, note: String, on: Boolean, set: (Boolean) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    Column(Modifier.weight(1f)) { Label(title, 17); Small(note) }
+    Column(Modifier.weight(1f)) { Label(title, 17); MixNote(note) }
     Switch(on, set, Modifier.semantics { contentDescription = title }, colors = SwitchDefaults.colors(checkedTrackColor = M.Green))
 }
 
@@ -485,7 +485,7 @@ internal fun HumTray(u: MixUi) {
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) record() else toast(ctx, "Humming needs the microphone") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Small("Hum your own tune, up to a minute. It becomes a keyboard track.")
+        MixNote("Hum your own tune, up to a minute. It becomes a keyboard track.")
         Knob(if (on) "Stop humming" else "Start humming", {
             if (on) on = false else if (u.busy == null) { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) record() else ask.launch(Manifest.permission.RECORD_AUDIO) }
         }, Modifier.fillMaxWidth(), text = if (on) "Stop  •  $secs s" else "Start humming", active = if (on) M.Red else M.Blue, height = 52.dp)

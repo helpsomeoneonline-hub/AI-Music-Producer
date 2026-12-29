@@ -185,7 +185,7 @@ internal fun StudioPage(u: MixUi, pad: PaddingValues, beatMaker: () -> Unit, lea
                 Knob("Finish the video", { moments.open("video") }, Modifier.fillMaxWidth(), text = if (u.mix.videoPending) "Video saved. Tap to finish its soundtrack" else "A video copy was found. Tap to get it back", active = M.Red, height = 44.dp, size = 14)
             Ruler(u)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (u.mix.tracks.isEmpty()) Sunk { Label("Start your mix", 18); Small("Add a song or make a beat below. Then tap it, and its controls open right here.") }
+                if (u.mix.tracks.isEmpty()) Sunk { Label("Start your mix", 18); MixNote("Add a song or make a beat below. Then tap it, and its controls open right here.") }
                 u.mix.tracks.forEachIndexed { i, t ->
                     key(t.id) {
                         Track(u, t, i, joins.filter { it.b.track == t.id && !u.isBeat(it) }, if (tool == "blend") pair?.b?.id else null,
@@ -230,7 +230,7 @@ internal fun StudioPage(u: MixUi, pad: PaddingValues, beatMaker: () -> Unit, lea
                     "cut" -> if (chosen == null) NoSong { scroll(0) } else CutTray(u, chosen)
                     "blend" -> BlendTray(u, pair)
                     "ideas" -> {
-                        Small("Your producer")
+                        MixNote("Your producer")
                         Grid(3, 58, listOf(
                             Act("Talk to it", M.Pink) { coach.talk() }, Act("What does it need?") { coach.ask() }, Act("Coach: ${coach.label}") { coach.open() },
                             Act("Add a high point") { idea(u) { u.coProduce(ctx, "Peak") } }, Act("Add a drum fill") { idea(u) { u.coProduce(ctx, "Fill") } },
@@ -278,7 +278,7 @@ private fun hint(u: MixUi, id: String) = when (id) {
 private fun idea(u: MixUi, go: () -> Unit) { if (u.mix.end == 0L) u.msg = "Add a song or beat first" else go() }
 
 @Composable
-private fun NoSong(add: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Small("Add a song or a beat first."); Knob("Add something", add, Modifier.fillMaxWidth(), Ic.Add, "Add something", M.Pink, 56.dp, 16) }
+private fun NoSong(add: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { MixNote("Add a song or a beat first."); Knob("Add something", add, Modifier.fillMaxWidth(), Ic.Add, "Add something", M.Pink, 56.dp, 16) }
 
 @Composable
 private fun Choice(title: String, note: String, on: Boolean = false, go: () -> Unit) = Column(
@@ -302,7 +302,7 @@ private fun SaveSheet(u: MixUi, addVideo: () -> Unit) {
     saved?.let { Label(it, 16, M.Green) }
     val need = kind == MixExport.Kind.VIDEO && u.mix.video == null
     Knob(kind.action, { if (need) addVideo() else if (u.busy == null) { saved = null; u.export(kind, name) { saved = it } } }, Modifier.fillMaxWidth(), text = if (need) "Add a video" else kind.action, active = M.Pink, height = 58.dp, size = 18)
-    Small("Keep the app open until it says saved.")
+    MixNote("Keep the app open until it says saved.")
 }
 
 @Composable
@@ -325,13 +325,13 @@ private fun AddTray(u: MixUi, tab: Int, set: (Int) -> Unit, adder: Adder, moment
             }
         }
         1 -> BeatTray(u, beatMaker)
-        2 -> if (Extras.hum(ctx)) HumTray(u) else Small("Humming is switched off in Settings.")
+        2 -> if (Extras.hum(ctx)) HumTray(u) else MixNote("Humming is switched off in Settings.")
         3 -> {
             var list by remember { mutableStateOf(emptyList<Moment>()) }
             LaunchedEffect(moments.revision) { list = withContext(Dispatchers.IO) { Moment.all(ctx) } }
             Across {
                 Knob("All liked parts and loops", { moments.open("list") }, Modifier.width(108.dp), text = "Edit, loops and versions", active = M.Blue, height = 102.dp, size = 14)
-                if (list.isEmpty()) Box(Modifier.width(210.dp).height(102.dp), contentAlignment = Alignment.CenterStart) { Small("Tap Like while a song plays. The part you liked is kept here.") }
+                if (list.isEmpty()) Box(Modifier.width(210.dp).height(102.dp), contentAlignment = Alignment.CenterStart) { MixNote("Tap Like while a song plays. The part you liked is kept here.") }
                 list.forEach { m ->
                     key(m.key) {
                         Card(m.name, "%.1f sec".format(m.length / RATE.toDouble()), "+ Add at the line", "Add ${m.name} to mix") {
@@ -464,7 +464,7 @@ private fun CutTray(u: MixUi, t: MixTrack) {
             Act("Earlier") { u.nudge(-1) }, Act(if (u.snap) "Snap is on" else "Snap is off", M.Green.takeIf { u.snap }) { u.snap = !u.snap }, Act("Later") { u.nudge(1) },
         ))
     } else {
-        Small("Put the line where the piece starts, then ends")
+        MixNote("Put the line where the piece starts, then ends")
         Grid(3, 58, listOf(
             Act(u.markA?.let { "Start ${time(it)}" } ?: "Start here", M.Blue.takeIf { u.markA != null }) { u.mark(true) }, Act(u.markB?.let { "End ${time(it)}" } ?: "End here", M.Blue.takeIf { u.markB != null }) { u.mark(false) }, Act("Cut it out", M.Red.takeIf { u.markA != null && u.markB != null }) { u.cutMarked() },
             Act("Line back") { u.nudge(-1) }, Act("Done cutting") { u.cutMode = false; u.clearMarks(); u.msg = "Drag a song to move it. Drag a dark end to trim." }, Act("Line forward") { u.nudge(1) },
@@ -482,7 +482,7 @@ private fun BlendTray(u: MixUi, pair: Crossing?) {
             var smart by remember { mutableStateOf(Extras.smartBlend(ctx)) }
             SwitchRow("Smart Blend", if (smart) "On. Songs line up by themselves." else "Off. You blend by hand.", smart) { smart = it; Extras.setSmartBlend(ctx, it) }
             if (u.mix.tracks.size > 1) MixUi.How.entries.forEach { h -> Knob(h.title, { if (u.busy == null) u.blend(h) }, Modifier.fillMaxWidth(), text = h.title, active = if (h == MixUi.How.AUTO) M.Green else null, height = 48.dp, size = 14) }
-            else Small("Add a second song to blend.")
+            else MixNote("Add a second song to blend.")
         }
         return
     }
