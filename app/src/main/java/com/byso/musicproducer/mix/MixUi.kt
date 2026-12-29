@@ -274,17 +274,61 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
     }
     fun remove(t: Int) { stopWork(); change("Removed. Tap Undo to bring it back.") { it.drop(t) }; if (sel == t) sel = mix.tracks.firstOrNull()?.id }
     fun setVideo(u: Uri) = generateVideo(u,false,false,true)
-    fun generateVideo(uri:Uri?, music:Boolean, fx:Boolean, keep:Boolean, style:String="Balanced",fresh:Boolean=false) = work("Reading picture and sound") {
-        val before=mix
-        val video=if(uri==null) before.video ?: error("Choose a video first") else MixStore.addVideo(uri)
-        val output=Score.video(ctx,if(fresh)Mix(duck=before.duck) else before,video,music,fx,keep,style,stop){progress=it}
-        withContext(Dispatchers.Main) {
-            if(mix===before) {
-                change("Video ready · "+output.cues.size+" motion cues. Tap Play.") {output}
-                sel=mix.tracks.lastOrNull()?.id
-                jump(0)
-            }
+    var videoStage by mutableStateOf(""); private set
+    var recoverable by mutableStateOf(MixStore.recovery); private set
+    fun generateVideo(uri:Uri?,music:Boolean,fx:Boolean,keep:Boolean,style:String="Balanced",fresh:Boolean=false,recover:Boolean=false):Job {
+        if(videoStage.isNotEmpty())return worker?:Job().apply{complete()}
+        player.pause()
+        videoStage=if(uri!=null)"Copying video" else "Opening preview"
+        val job=work("Video import") {
+            var stage="Copying video"
+            try {
+                Diag.note("Video",if(uri!=null)"File selected, starting copy" else "Opening local copy")
+                val fileName=when {
+                    recover->recoverable?:error("No recoverable copy. Choose your video.")
+                    uri!=null->MixStore.addVideo(uri,stop)
+                    else->mix.video?:error("Choose a video first")
+                }
+                stage="Saving preview"
+                val before=mix
+                val input=if(fresh) Mix(duck=before.duck) else before
+                val attached=if(uri!=null || recover)MixStore.staged(input,fileName) else before
+                withContext(Dispatchers.Main) {
+                    if(mix!==before) error("Mix changed during import. Your edits are safe. Choose the video again.")
+                    if(attached!==before){
+                        saver?.cancel()
+                        remember();show(attached);total=room(mix);look(zoom,0);jump(0)
+                        sel=mix.tracks.lastOrNull()?.id
+                        recoverable=MixStore.recovery
+                    }
+                    videoStage="Saving picture"
+                }
+                MixStore.save(attached)
+                Diag.note("Video","Picture saved to Studio. Starting analysis.")
+                stage="Preparing soundtrack"
+                val output=Score.video(ctx,input,fileName,music,fx,keep,style,stop){
+                    videoStage=when { it<.5f->"Finding motion";it<.9f->"Building audio";else->"Finishing video" }
+                    progress=it
+                }
+                withContext(Dispatchers.Main) {
+                    if(mix!==attached) error("Mix edited. Open Video beat and rebuild to use the current mix.")
+                    if(attached===before)remember()
+                    show(output);settle();loadPeaks()
+                    sel=mix.tracks.lastOrNull()?.id
+                    jump(0)
+                    msg="Video ready · "+output.cues.size+" motion cues. Tap Play."
+                }
+                MixStore.save(output)
+                Diag.note("Video","Complete. "+output.tracks.size+" tracks.")
+            } catch(e:java.util.concurrent.CancellationException) {
+                Diag.note("Video","Interrupted during "+stage)
+                throw e
+            } catch(e:Exception) {
+                throw java.io.IOException(stage+" · "+(e.message?:"Could not read this file"),e)
+            } finally {videoStage=""}
         }
+        job.invokeOnCompletion {if(it!=null)videoStage=""}
+        return job
     }
     fun hummed(x: ShortArray) = work("Turning your humming into notes") {
         val notes = Hum.notes(x)
@@ -374,10 +418,12 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
         }.also { worker = it }
     }
     fun export(kind: MixExport.Kind, name: String, done: (String) -> Unit) = work("Saving") {
+        if(kind==MixExport.Kind.VIDEO && mix.videoPending)error("Finish the soundtrack in Video beat before exporting.")
         val to = MixExport.run(kind, name, mix, stop) { progress = it }
         withContext(Dispatchers.Main) { live { it.copy(name = name) }; settle(); done(to) }
     }
-    fun close() { stopWork(); player.close(); val m = mix; Thread { runCatching { MixStore.save(m) } }.start() }
+    fun close() { stopWork();saver?.cancel();player.close();runCatching {MixStore.save(mix)}.onFailure { Diag.problem("Closing the mix",it) } }
 }
+
 
 

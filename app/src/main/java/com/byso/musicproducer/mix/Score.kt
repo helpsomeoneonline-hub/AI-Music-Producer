@@ -139,7 +139,8 @@ object Score {
         val changes=mutableListOf<Pair<Long,Long>>()
         for(t in 0 until ms step gap) {
             MixStore.stopIf(stop())
-            val b=r.getScaledFrameAtTime(t*1000,MediaMetadataRetriever.OPTION_CLOSEST,48,48)?:continue
+            val b=try {r.getScaledFrameAtTime(t*1000,MediaMetadataRetriever.OPTION_CLOSEST,48,48)}
+            catch(e:RuntimeException){com.byso.musicproducer.diag.Diag.problem("Video frame scan",e);break}?:continue
             val px=IntArray(b.width*b.height)
             b.getPixels(px,0,b.width,0,0,b.width,b.height);b.recycle()
             val old=last
@@ -170,13 +171,14 @@ object Score {
             frames=ms*RATE/1000
             cues=if(music||fx) scan(r,ms,stop){progress(.5f*it)} else emptyList()
         } finally {r.release()}
+        com.byso.musicproducer.diag.Diag.note("Video","Motion scan finished, ${cues.size} cues")
         val ex=MediaExtractor()
         val offset=try {
             ex.setDataSource(file.path)
             val track=(0 until ex.trackCount).firstOrNull {ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/")==true}
             track?.let {ex.selectTrack(it);ex.sampleTime.coerceAtLeast(0L)*RATE/1000000}
         }finally{ex.release()}
-        var out=start.copy(video=name,cues=cues)
+        var out=start.copy(video=name,cues=cues,videoPending=false,videoFrames=frames)
         for(t in start.tracks.filter {it.role in listOf("original","music","effects")})out=out.drop(t.id)
         if(keep && offset!=null && offset<frames){
             val wav=File.createTempFile("video-sound",".wav",ctx.cacheDir)
@@ -188,6 +190,7 @@ object Score {
                 out=out.with(out.clips.last().copy(len=minOf(n,frames-offset)))
             }finally{wav.delete()}
         }
+        com.byso.musicproducer.diag.Diag.note("Video","Audio read complete. Generating selected layers.")
         progress(.58f)
         val mood=feel(ctx,out,style)
         val tempo=(maxOf(mood.bpm-9,60)..minOf(170,mood.bpm+9)).minByOrNull {b->
@@ -204,3 +207,4 @@ object Score {
         return out
     }
 }
+

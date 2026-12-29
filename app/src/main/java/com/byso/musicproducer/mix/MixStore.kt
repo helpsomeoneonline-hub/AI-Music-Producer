@@ -20,15 +20,20 @@ object MixStore {
     private val file get() = File(dir, "mix.json")
 
     /** Reads the saved mix and clears out files it no longer uses. Call off the main thread. */
-    fun open(ctx: Context): Mix {
+    @Synchronized fun open(ctx: Context): Mix {
         app = ctx.applicationContext
         var m = runCatching { Mix.from(JSONObject(file.readText())) }.getOrDefault(Mix())
         // A song may have been deleted, or its instruments removed, since last time.
         m.tracks.filter { !File(stems(it), Stem.VOCALS.fileName).exists() }.forEach { m = m.drop(it.id) }
-        if (m.video?.let { File(dir, it).exists() } == false) m = m.copy(video = null)
+        if (m.video?.let { File(dir, it).exists() } == false) m = m.copy(video = null,videoPending=false,videoFrames=0)
         val stored=Moment.all(ctx).flatMap {it.source.tracks}.map {stems(it).name}
         val keep = stored + m.tracks.map { stems(it).name }.toSet() + setOfNotNull(m.video, file.name)
-        dir.listFiles().orEmpty().filter { it.name !in keep }.forEach { it.deleteRecursively() }
+        // Keep one newer, validated import if 0.2.32 stopped between copy and commit.
+        val files=dir.listFiles().orEmpty()
+        val recent=files.filter { it.isFile && it.name.startsWith("video_") && !it.name.endsWith(".part") && it.name !in keep && it.length()>0 &&
+            (m.video==null || it.lastModified()>File(dir,m.video!!).lastModified()) }.maxByOrNull {it.lastModified()}
+        recovery=recent?.takeIf {runCatching{duration(it)>0}.getOrDefault(false)}?.name
+        files.filter { it.name !in keep && it.name!=recovery && it.name!=activeCopy }.forEach {it.deleteRecursively()}
         return m
     }
 
@@ -76,19 +81,45 @@ object MixStore {
         return o.optDouble("tempo_bpm").takeIf { !it.isNaN() && it > 0 } to o.getString("likely_key")
     }
 
+    @Volatile private var activeCopy:String?=null
+    @Volatile var recovery:String?=null
+        private set
+    fun duration(f:File):Long {
+        val r=android.media.MediaMetadataRetriever()
+        return try {
+            r.setDataSource(f.path)
+            if(r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)==null)throw IOException("There is no picture in that file")
+            val ms=r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?:throw IOException("Could not read video duration")
+            if(ms !in 100..21000000L)throw IOException("Unsupported video length")
+            ms*44100/1000
+        }finally{r.release()}
+    }
+    fun staged(m:Mix,name:String):Mix {
+        val frames=duration(File(dir,name))
+        if(name==recovery)recovery=null
+        // Old video's audio must never play against the new picture.
+        var plan=m.copy(video=name,videoFrames=frames,videoPending=true,cues=emptyList())
+        if(name!=m.video)for(t in m.tracks.filter {it.role in listOf("original","music","effects")})plan=plan.drop(t.id)
+        return plan
+    }
     /** Copies the video in so it keeps working if the original is moved. Returns its new name. */
-    fun addVideo(uri: Uri): String {
+    fun addVideo(uri: Uri, cancelled:()->Boolean={false}): String {
         val n = "video_${System.currentTimeMillis()}"
-        val f = File(dir, n)
+        val f = File(dir, n+".part")
+        activeCopy=f.name
         try {
-            (app.contentResolver.openInputStream(uri) ?: throw IOException("Could not open that video")).use { i -> f.outputStream().use { i.copyTo(it) } }
+            (app.contentResolver.openInputStream(uri) ?: throw IOException("Could not open that video")).use { i -> f.outputStream().use { o ->
+                val buf=ByteArray(128*1024)
+                while(true){stopIf(cancelled());val bytes=i.read(buf);if(bytes<0)break;o.write(buf,0,bytes)}
+             } }
             val r = android.media.MediaMetadataRetriever()
             try {
                 r.setDataSource(f.path)
                 if (r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == null) throw IOException("There is no picture in that file")
             } catch (e: RuntimeException) { throw IOException("Android can't read that video") } finally { r.release() }
+            if(!f.renameTo(File(dir,n)))throw IOException("Could not finish copying the video")
             return n
-        } catch (e: Exception) { f.delete(); throw e }
+        } catch (e: Exception) { f.delete(); throw e } finally { activeCopy=null }
     }
 
     /** Bytes the mixer keeps: its video and any songs with a changed speed or key. */
@@ -99,4 +130,5 @@ object MixStore {
     fun context() = app
     fun stopIf(b: Boolean) { if (b) throw CancellationException("Stopped") }
 }
+
 

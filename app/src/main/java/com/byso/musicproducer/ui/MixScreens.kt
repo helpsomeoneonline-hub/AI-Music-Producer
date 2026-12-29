@@ -238,7 +238,15 @@ private fun MixerPage(u: MixUi, pad: PaddingValues, go: (Int) -> Unit) {
             Knob("Undo", { u.undo() }, Modifier.width(48.dp), Ic.Undo)
             Knob("Export", { u.player.pause(); go(3) }, Modifier.width(92.dp), text = "Export", active = M.Blue, size = 16)
         }
-        if (u.mix.video != null) VideoPane(u) { go(1) }
+        if (u.mix.video != null) androidx.compose.runtime.key(u.mix.video) { VideoPane(u) { go(1) } }
+        when {
+            u.videoStage.isNotEmpty() -> {
+                Text(u.videoStage+" · "+(u.progress*100).toInt()+"% · Stay in Studio", color=M.Ink,fontSize=13.sp)
+                androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            u.mix.videoPending -> Text("Video saved · "+(u.problem ?: "Open Video beat → Rebuild soundtrack"), color=M.Red, fontSize=14.sp,maxLines=3)
+            u.recoverable!=null -> Text("Video copy found · Open Video beat to recover it",color=M.Ink,fontSize=14.sp)
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Knob("Add track", { go(1) }, Modifier.weight(1f), text = "+ Track", size = 14)
             Knob("Make beat", { go(4) }, Modifier.weight(1f), text = "Make beat", active = M.Green, size = 14)
@@ -405,6 +413,7 @@ private fun VideoPane(u: MixUi, onAdd: () -> Unit) {
         Box(Modifier.fillMaxWidth().height(64.dp).clip(shape).background(Color(0xFF7DD3FC)).tap(onAdd).semantics { contentDescription = "Add a video"; role = Role.Button }, contentAlignment = Alignment.Center) { Label("Add a video to check your mix against") }
         return
     }
+    var failed by remember(file) { mutableStateOf(false) }
     var ratio by remember(file) { mutableStateOf(16f / 9f) }
     var mp by remember(file) { mutableStateOf<MediaPlayer?>(null) }
     var ready by remember(file) { mutableStateOf(false) }
@@ -433,11 +442,11 @@ private fun VideoPane(u: MixUi, onAdd: () -> Unit) {
                     override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) {
                         val m = MediaPlayer()
                         try {
-                            m.setDataSource(file.path); m.setSurface(Surface(s)); m.setVolume(0f, 0f)
+                            m.setDataSource(file.path); val surface=Surface(s); try { m.setSurface(surface) } finally {surface.release()}; m.setVolume(0f, 0f)
                             m.setOnVideoSizeChangedListener { _, a, b -> if (a > 0 && b > 0) ratio = a.toFloat() / b }
-                            m.setOnPreparedListener { ready = true }; m.setOnErrorListener { _, a, b -> Diag.note("Video", "The picture stopped ($a, $b)"); ready = false; true }
+                            m.setOnPreparedListener { failed=false; ready=true; Diag.note("Video","Preview player ready") }; m.setOnErrorListener { _, a, b -> Diag.note("Video", "The picture stopped ($a, $b)"); ready = false; failed=true;true }
                             m.prepareAsync(); mp = m
-                        } catch (e: Exception) { m.release(); Diag.problem("Showing the video", e) }
+                        } catch (e: Exception) { m.release();failed=true; Diag.problem("Showing the video", e) }
                     }
                     override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) {}
                     override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean { ready = false; mp?.release(); mp = null; return true }
@@ -445,6 +454,8 @@ private fun VideoPane(u: MixUi, onAdd: () -> Unit) {
                 }
             }
         }, Modifier.fillMaxHeight().aspectRatio(ratio, matchHeightConstraintsFirst = true))
+        if(failed) Text("Preview unavailable. Try an H.264 MP4.",color=Color.White,fontSize=14.sp)
+        else if(!ready)Text("Opening picture…",color=Color.White,fontSize=14.sp)
         Text("Video", Modifier.align(Alignment.TopStart).padding(10.dp).background(M.Ink, RoundedCornerShape(10.dp)).padding(10.dp, 4.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -485,7 +496,7 @@ private fun SongsPage(u: MixUi, pad: PaddingValues, back: () -> Unit) {
             r.onFailure { Diag.problem("Adding a song", it); toast(ctx, it.message ?: "That file could not be added") }
         }
     }
-    val video = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) u.setVideo(it) }
+    val video = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) { u.setVideo(it); back() } }
     val next = toSplit.firstOrNull(); val split = rememberSplitStarter(next ?: "")
     LaunchedEffect(next, job == null) { if (next != null && job == null) { split(0); toSplit = toSplit.drop(1) } }
     LaunchedEffect(songs, u.busy) {
@@ -672,5 +683,6 @@ private fun ExportPage(u: MixUi, pad: PaddingValues, songs: () -> Unit, back: ()
         item { Small("Keep the app open until it says saved.") }
     }
 }
+
 
 

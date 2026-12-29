@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.byso.musicproducer.diag.Diag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,7 +59,7 @@ private fun secs(n:Long)="%.2fs".format(n.toDouble()/RATE)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable internal fun MomentBar(u:MixUi){
     val ctx=LocalContext.current
-    var page by remember { mutableStateOf("") }
+    var page by rememberSaveable { mutableStateOf("") }
     var selected by remember {mutableStateOf<Moment?>(null)}
     var revision by remember {mutableIntStateOf(0)}
     var origin by remember {mutableLongStateOf(0)}
@@ -148,7 +150,7 @@ private fun secs(n:Long)="%.2fs".format(n.toDouble()/RATE)
     var count by remember {mutableIntStateOf(4)}
     var duration by remember {mutableStateOf("")}
     var words by remember {mutableStateOf("")}
-    var style by remember {mutableStateOf("After")}
+    var style by rememberSaveable {mutableStateOf("After")}
     var reference by remember {mutableStateOf<Moment?>(null)}
     var weight by remember {mutableFloatStateOf(.35f)}
     var building by remember {mutableStateOf(false)}
@@ -288,17 +290,17 @@ private fun secs(n:Long)="%.2fs".format(n.toDouble()/RATE)
 
 @Composable private fun VideoPanel(u:MixUi,close:()->Unit){
     val ctx=LocalContext.current
-    var keep by remember {mutableStateOf(true)}
-    var music by remember {mutableStateOf(true)}
-    var sounds by remember {mutableStateOf(false)}
+    var keep by rememberSaveable {mutableStateOf(true)}
+    var music by rememberSaveable {mutableStateOf(true)}
+    var sounds by rememberSaveable {mutableStateOf(false)}
     var style by remember {mutableStateOf("Balanced")}
-    var fresh by remember {mutableStateOf(u.mix.video==null && u.mix.tracks.isEmpty())}
+    var fresh by rememberSaveable {mutableStateOf(u.mix.video==null && u.mix.tracks.isEmpty())}
     fun start(uri:android.net.Uri?){
         u.player.pause()
         u.generateVideo(uri,music,sounds,keep,style,fresh)
         close()
     }
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)start(uri)}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)start(uri) else { Diag.note("Video","Picker returned no file");toast(ctx,"No video selected") }}
     val speech=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null){
             val at=u.frame
@@ -316,7 +318,17 @@ private fun secs(n:Long)="%.2fs".format(n.toDouble()/RATE)
         }
     }
     Panel("Video to beat",close){
-        Text("Build a soundtrack from motion and cuts. The original file stays unchanged.")
+        Text("Your picture appears first. Stay in Studio while the soundtrack finishes.")
+        if (u.videoStage.isNotEmpty()) {
+            Text(u.videoStage+" · "+(u.progress*100).toInt()+"%")
+            Chip("Stop processing"){u.stopWork();close()}
+            return@Panel
+        }
+        if(u.recoverable!=null)Chip("Recover video copy",true,Modifier.fillMaxWidth()){
+            u.player.pause()
+            u.generateVideo(null,music,sounds,keep,style,fresh,true);close()
+        }
+        if(u.mix.videoPending)Chip("Rebuild soundtrack",true,Modifier.fillMaxWidth()){start(null)}
         @Composable fun option(label:String,v:Boolean,f:(Boolean)->Unit){
             Row(verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(v,f)}
         }
@@ -326,11 +338,11 @@ private fun secs(n:Long)="%.2fs".format(n.toDouble()/RATE)
         option("Lower music under original audio",u.mix.duck){v->u.change("Ducking changed"){it.copy(duck=v)}}
         if(u.mix.tracks.isNotEmpty())option("Start a new mix for this video",fresh){fresh=it}
         if(music)Strip{listOf("Balanced","Soft","Hard","Bass","Fast").forEach {s->Chip(s,style==s){style=s}}}
-        Chip("Choose video & create",true,Modifier.fillMaxWidth()){picker.launch(arrayOf("video/*"))}
+        Chip("Choose video & create",true,Modifier.fillMaxWidth()){Diag.note("Video","Opened file picker");picker.launch(arrayOf("video/*"))}
         if(u.mix.video!=null){
             Text("Rebuilding replaces the previous video audio, score and effects. Undo brings them back.",fontSize=13.sp)
             Strip{
-                Chip("Rebuild soundtrack",true){start(null)}
+                if(!u.mix.videoPending)Chip("Rebuild soundtrack",true){start(null)}
                 Chip("Import voiceover"){speech.launch(arrayOf("audio/*"))}
             }
             for(t in u.mix.tracks.filter { it.role in listOf("original","music","effects","speech") }){
@@ -347,3 +359,4 @@ private fun secs(n:Long)="%.2fs".format(n.toDouble()/RATE)
         }
     }
 }
+
