@@ -6,6 +6,7 @@ and saves favourite parts as inspiration for new songs.
 - Step 1: add songs, split into 6 instruments, mix, mark hits, Inspiration tray
 - Step 2 (this version): Why I Like It and My Taste, using your own OpenAI or Gemini key
 - Diagnostics: every failure with cause, fix and a report to copy
+- Studio (one screen): Add, Sound, Cut, Blend and Ideas open their controls under the mix; library, My Taste, beat maker and settings are in the menu
 - Mixer: several songs as tracks, video on top, trim, finger cut, snap, zoom, speed and key matching, Smart Blend, humming, export
 - Step 3: Make a Song
 
