@@ -77,8 +77,7 @@ internal class Moments(val revision:Int,val open:(String)->Unit,val like:(Boolea
     fun capture(edit:Boolean){
         val m=u.capture(ctx)?:return
         if(edit){selected=m;open("edit")}else{
-            m.store(ctx);revision++;u.msg="Saved · "+m.name
-            toast(ctx,"Liked. Find it in Add, then Liked")
+            m.store(ctx);revision++;u.msg="Liked. It's kept in Add, under Liked."
         }
     }
     if(page=="video") VideoPanel(u){close()}

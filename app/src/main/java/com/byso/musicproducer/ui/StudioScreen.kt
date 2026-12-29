@@ -314,7 +314,8 @@ private fun AddTray(u: MixUi, tab: Int, set: (Int) -> Unit, adder: Adder, moment
             val songs by Library.songs.collectAsStateWithLifecycle(); val job by SplitService.job.collectAsStateWithLifecycle()
             Across {
                 Knob("Pick from my phone", adder.pick, Modifier.width(108.dp), text = "Pick from my phone", active = M.Pink, height = 102.dp)
-                songs.forEach { s ->
+                // Your own songs first, then sounds the app made.
+                songs.sortedBy { it.artist == "Made in this app" }.forEach { s ->
                     key(s.id) {
                         val working = job?.songId == s.id; val queued = s.id in adder.waiting
                         Card(s.title, clock(s.durationMs) + if (s.isPartial) ", part split" else "", if (working) "Splitting ${((job?.progress ?: 0f) * 100).toInt()}%" else if (queued) "Waiting..." else if (s.isSplit) "+ Add" else "+ Split and add", "Add ${s.title} to mix") {

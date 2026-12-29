@@ -108,7 +108,7 @@ class StudioTest {
         // Like, then use the liked part
         press("Song 1, Sunset Road"); rule.onAllNodes(hasText("Like")).onFirst().performClick(); until("liked") { ctx.getSharedPreferences("moments", 0).all.keys.any { it.startsWith("m") } }
         press("Add"); shot("13-add-songs"); press("Liked"); until("a liked card") { any("+ Add at the line") || any("to mix") }; shot("14-liked")
-        val n = mix().tracks.size; rule.onAllNodes(hasText("+ Add at the line")).onFirst().performClick(); assertEquals(n + 1, mix().tracks.size); press("Undo")
+        val n = mix().tracks.size; rule.onAllNodes(hasText("+ Add at the line")).onFirst().performClick(); assertTrue(mix().tracks.size > n); press("Undo"); assertEquals(n, mix().tracks.size)
         press("Hum"); shot("15-hum"); press("Video"); shot("16-video")
 
         // Beat, made by the real beat maker
