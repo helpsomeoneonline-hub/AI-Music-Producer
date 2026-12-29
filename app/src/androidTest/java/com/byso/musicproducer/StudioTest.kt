@@ -63,7 +63,7 @@ class StudioTest {
         }
         val files = mapOf(
             Stem.DRUMS to part(Stem.DRUMS) { t, _ -> 0.7 * sin(2 * PI * 60 * t) * exp(-t * 14) }, Stem.BASS to part(Stem.BASS) { _, u -> 0.25 * sin(2 * PI * hz * u) },
-            Stem.VOCALS to part(Stem.VOCALS) { t, u -> 0.2 * sin(2 * PI * hz * 4 * u) * exp(-t * 3) },
+            Stem.VOCALS to part(Stem.VOCALS) { t, u -> 0.25 * sin(2 * PI * hz * 4 * doubleArrayOf(1.0, 1.25, 1.5, 1.25, 1.125, 1.5, 1.6667, 1.5)[(u * 2).toInt() % 8] * t) * minOf(1.0, t * 50, (0.47 - t).coerceAtLeast(0.0) * 30) },
         )
         return Library.addRendered(name, files, n.toLong()).id
     }
