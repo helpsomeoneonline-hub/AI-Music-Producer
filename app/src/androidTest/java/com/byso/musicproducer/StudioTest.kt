@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -120,7 +121,7 @@ class StudioTest {
         for (id in listOf(a, b)) File(Library.dir(id), "song.json").let { f -> f.writeText(f.readText().replace("Made in this app", "Test band")) }
         Library.init(ctx)
         press("Songs"); press("Make a song from my songs"); shot("27-remix"); if (rule.onAllNodes(hasText("1.  Sunset Road")).fetchSemanticsNodes().isEmpty()) rule.onAllNodes(hasText("Sunset Road", substring = true)).onFirst().performClick()
-        rule.onAllNodes(hasText("Island Night")).onFirst().performClick(); press("Both"); shot("28-remix-two"); press("15 seconds"); press("Make it")
+        rule.onAllNodes(hasText("Island Night")).onLast().performClick(); press("Both"); shot("28-remix-two"); press("15 seconds"); press("Make it")
         until("a new song", 120_000) { any("Try another") }; shot("29-remixed")
         val r = mix().tracks.last(); assertTrue(r.title, r.title.startsWith("Remix ·") && "Sunset Road" in r.title && "Island Night" in r.title)
         assertTrue("originals off", mix().tracks.filter { it.songId == a || it.songId == b }.all { t -> t.on.none { it } }); assertTrue(r.src in RATE * 12L..RATE * 19L)
@@ -143,5 +144,27 @@ class StudioTest {
         rule.onAllNodes(hasText("Back to my mix", substring = true)).onFirst().performClick(); until("the mix again") { any("Song 2, Island Night") }
         press("Menu"); rule.onAllNodes(hasText("Beat maker, all controls")).onFirst().performClick(); Thread.sleep(9000); shot("26-beat-maker"); press("Back to my mix"); until("the mix again") { any("Song 2, Island Night") }
         assertNotNull(mix())
+    }
+
+    /** A video with scene changes plus two songs: the new song fits the picture and saves as a video. */
+    @Test fun videoAndTwoSongs() {
+        val ids = listOf(song("Sunset Road", 55.0), song("Island Night", 73.4))
+        for (id in ids) File(Library.dir(id), "song.json").let { f -> f.writeText(f.readText().replace("Made in this app", "Test band")) }
+        Library.init(ctx); MixStore.open(ctx)
+        val mp4 = File(ctx.cacheDir, "cuts.mp4").apply { outputStream().use { o -> inst.context.assets.open("cuts.mp4").use { it.copyTo(o) } } }
+        val name = MixStore.addVideo(android.net.Uri.fromFile(mp4))
+        val scored = com.byso.musicproducer.mix.Score.video(ctx, MixStore.staged(Mix(), name), name, true, false, true, "Balanced", { false }) {}
+        assertEquals("scene changes ${scored.cues}", 2, scored.cues.size); MixStore.save(scored)
+        ActivityScenario.launch(MainActivity::class.java)
+        press("Add"); press("Songs"); press("Make a song from my songs"); until("the songs") { rule.onAllNodes(hasText("Sunset Road")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(hasText("Sunset Road")).onLast().performClick(); rule.onAllNodes(hasText("Island Night")).onLast().performClick()
+        press("Song 2"); assertTrue(text("to match your video and its 2 big moments")); shot("40-video-sheet"); press("Make it")
+        until("a new song", 120_000) { any("Try another") }; shot("41-video-remixed")
+        val m = mix(); assertEquals(1, m.tracks.size); assertEquals(m.videoFrames, m.tracks[0].src); assertEquals(0L, m.clips[0].x); assertEquals(scored.cues, m.cues)
+        press("Play mix"); Thread.sleep(4000); shot("42-video-playing"); press("Pause mix")
+        press("Try another"); until("another", 120_000) { !any("Stop") && mix().tracks[0].songId != m.tracks[0].songId }; assertEquals(1, mix().tracks.size)
+        press("Add"); press("Songs"); press("Make a song from my songs"); press("Same feel"); shot("43-same-feel"); press("Make it")
+        until("same feel", 120_000) { !any("Stop") && mix().tracks.single().title.startsWith("Same feel") }
+        press("Save"); press("Save video".takeIf { any(it) } ?: com.byso.musicproducer.mix.MixExport.Kind.VIDEO.action); until("saved", 180_000) { text("Saved in ") }; shot("44-saved")
     }
 }
