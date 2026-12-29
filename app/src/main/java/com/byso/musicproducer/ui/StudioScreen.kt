@@ -213,9 +213,9 @@ internal fun StudioPage(u: MixUi, pad: PaddingValues, beatMaker: () -> Unit, lea
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Knob("Back to start", { u.jump(0); u.look(u.zoom, 0) }, Modifier.width(46.dp), Ic.Start, height = 52.dp)
-                Knob(if (u.playing) "Pause mix" else "Play mix", { if (u.player.playing) u.player.pause() else u.player.play() }, Modifier.width(74.dp), if (u.playing) Ic.Pause else Ic.Play, active = M.Pink, height = 52.dp)
+                Knob(if (u.playing) "Pause mix" else "Play mix", { if (u.player.playing) u.player.pause() else u.player.play() }, Modifier.width(70.dp), if (u.playing) Ic.Pause else Ic.Play, active = M.Pink, height = 52.dp)
                 Text(fine(u.frame), Modifier.weight(1f), color = M.Ink, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
-                Knob("Zoom", { u.zoomStep() }, Modifier.width(56.dp), Ic.Zoom, if (u.zoom >= 10) "${u.zoom.roundToInt()}×" else "${(u.zoom * 10).roundToInt() / 10f}×".replace(".0", ""), height = 52.dp, size = 14)
+                Knob("Zoom", { u.zoomStep() }, Modifier.width(62.dp), Ic.Zoom, if (u.zoom >= 10) "${u.zoom.roundToInt()}×" else "${(u.zoom * 10).roundToInt() / 10f}×".replace(".0", ""), height = 52.dp, size = 13)
                 Row(
                     Modifier.height(52.dp).drawBehind { drawRoundRect(Yellow.darker(), Offset(0f, 3.dp.toPx()), size, CornerRadius(16.dp.toPx())) }
                         .clip(RoundedCornerShape(16.dp)).background(Yellow)
