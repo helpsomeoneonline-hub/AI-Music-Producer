@@ -50,13 +50,13 @@ object Remix {
     }
 
     /** [x] doubled or halved until it is as close as it gets to [to]. */
-    private fun near(x: Double, to: Double) = x / 2.0.pow((ln(x / to) / ln(2.0)).roundToInt())
+    internal fun near(x: Double, to: Double) = x / 2.0.pow((ln(x / to) / ln(2.0)).roundToInt())
 
     // ---- What a song offers
 
-    private class Hit(val pcm: FloatArray)
+    internal class Hit(val pcm: FloatArray)
 
-    private class Song(val s: Source, val len: Double, val first: Double, val bars: Int, val level: Map<Stem, DoubleArray>) {
+    internal class Song(val s: Source, val len: Double, val first: Double, val bars: Int, val level: Map<Stem, DoubleArray>) {
         var groove = Array(3) { DoubleArray(16) }
         var kick: Hit? = null; var snare: Hit? = null; var hat: Hit? = null
         /** Instruments worth using, strongest first. */
@@ -64,7 +64,7 @@ object Remix {
         fun at(bar: Int) = (first + bar * 4 * len).roundToLong()
     }
 
-    private fun load(s: Source, target: Double, stop: () -> Boolean): Song {
+    internal fun load(s: Source, target: Double, stop: () -> Boolean): Song {
         val len = near(s.beat.length, target)
         val drums = WavReader(File(s.dir, Stem.DRUMS.fileName))
         drums.use { d ->

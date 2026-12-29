@@ -1,4 +1,4 @@
-name: Studio 36 APK
+name: Studio 37 APK
 on:
   push:
     branches: [ one-screen-studio ]
@@ -19,7 +19,7 @@ jobs:
           SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
         run: |
           test -n "$SIGNING_BUNDLE"
-          export GITHUB_RUN_NUMBER=36
+          export GITHUB_RUN_NUMBER=37
           printf '%s' "$SIGNING_BUNDLE" > "$RUNNER_TEMP/b.json"
           jq -r .keystore "$RUNNER_TEMP/b.json" | base64 -d > "$RUNNER_TEMP/release.jks"
           export SIGNING_STORE_FILE="$RUNNER_TEMP/release.jks"
@@ -30,7 +30,7 @@ jobs:
           echo "::add-mask::$SIGNING_KEY_PASSWORD"
           rm "$RUNNER_TEMP/b.json"
           unset SIGNING_BUNDLE
-          gradle :app:testDebugUnitTest --tests com.byso.musicproducer.TransitionTest --tests com.byso.musicproducer.MixTest --tests com.byso.musicproducer.RemixTest :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+          gradle :app:testDebugUnitTest --tests com.byso.musicproducer.TransitionTest --tests com.byso.musicproducer.MixTest --tests com.byso.musicproducer.RemixTest --tests com.byso.musicproducer.CoverTest :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
           mkdir -p out && cp app/build/outputs/apk/release/app-release.apk out/AI-Music-Producer.apk
       - name: Check the signing certificate
         run: |
@@ -46,7 +46,7 @@ jobs:
           cp out/AI-Music-Producer.apk studio.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/aapt" dump badging old.apk | grep "^package:.*versionCode='34'"
-          "$BT/aapt" dump badging studio.apk | grep "^package:.*versionCode='36'"
+          "$BT/aapt" dump badging studio.apk | grep "^package:.*versionCode='37'"
       - name: Allow emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -57,14 +57,14 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          script: bash .github/studio-36.sh
+          script: bash .github/studio-37.sh
       - name: Release verified upgrade
         if: contains(github.event.head_commit.message, '[release]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          file=AI-Music-Producer-Studio-0.2.36.apk
+          file=AI-Music-Producer-Studio-0.2.37.apk
           cp studio.apk "$file"
-          gh release create v0.2.36-studio "$file" --target "$GITHUB_SHA" --title "AI Music Producer Studio 0.2.36" --notes "Make a new song from one or two of your songs, timed to your video. Choose which song leads, and real sounds or same feel." --latest=false
-          curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.2.36-studio/$file" -o downloaded.apk
+          gh release create v0.2.37-studio "$file" --target "$GITHUB_SHA" --title "AI Music Producer Studio 0.2.37" --notes "Same melody: keep a song's tune and give it a new instrument and new music. Instrument recordings: Fluid R3 GM, CC BY 3.0." --latest=false
+          curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.2.37-studio/$file" -o downloaded.apk
           cmp studio.apk downloaded.apk

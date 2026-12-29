@@ -17,5 +17,5 @@ adb shell am start -W -n $P/.ui.MainActivity; sleep 6
 echo "SHOT small.png $(adb exec-out screencap -p | base64 -w0)"
 adb shell wm size reset; adb shell wm density reset
 adb uninstall $P.test; adb uninstall $P
-adb install old.apk && python3 .github/studio-36.py old && adb install -r studio.apk && python3 .github/studio-36.py new || { echo "SHOT upgrade.png $(adb exec-out screencap -p | base64 -w0)"; exit 1; }
+adb install old.apk && python3 .github/studio-37.py old && adb install -r studio.apk && python3 .github/studio-37.py new || { echo "SHOT upgrade.png $(adb exec-out screencap -p | base64 -w0)"; exit 1; }
 echo "SHOT upgrade.png $(adb exec-out screencap -p | base64 -w0)"

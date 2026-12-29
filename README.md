@@ -18,3 +18,7 @@ publishes a signed APK under Releases. `signing/cert-sha256.txt` is the expected
 
 ## API keys
 The `OPENAI_API_KEY` and `GEMINI_API_KEY` secrets are built into the signed APK. A key typed in the app's Settings wins over a built-in one.
+
+## Credits
+
+Instrument recordings: Fluid R3 GM soundfont by Frank Wen, CC BY 3.0, rendered by midi-js-soundfonts (gleitz, paulrosen). Repacked by tools/make_band.py.

@@ -365,25 +365,62 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
                 val feel = Score.feel(ctx, start)
                 Score.make(ctx, name, frames, feel.copy(bpm = Math.round(60.0 * RATE / beat).toInt(), seed = seed), cues, "Score", stop)
             }
-            withContext(Dispatchers.Main) {
-                if (mix !== start) throw java.io.IOException("Your mix changed while the song was being made. Tap Try another.")
-                val at = if (video) 0L else start.clips.filter { it.track == old }.minOfOrNull { it.x } ?: frame
-                change { m ->
-                    // The new song takes the place of the last one, or of the app's own music under a video.
-                    var out = m.tracks.filter { it.id == old || (video && it.role == "music") }.fold(m) { a, t -> a.drop(t.id) }
-                    // The songs it came from go quiet, so the two don't play over each other.
-                    out = out.copy(tracks = out.tracks.map { if (it.songId in picks.map { p -> p.id }) it.copy(on = List(6) { false }) else it })
-                    out = out.add(song.id, song.title, frames); val t = out.tracks.last()
-                    val talk = out.tracks.any { it.role == "original" && it.on.any { on -> on } }
-                    out.with(t.copy(role = "music", vol = List(6) { if (talk) 60 else 85 })).with(out.clips.last().copy(x = at, style = "Off"))
-                        .copy(beat = beat, beatAt = at.toDouble())
-                }
-                sel = mix.tracks.last().id; remade = sel
-                msg = "Your new song is in" + (if (start.tracks.any { t -> picks.any { it.id == t.songId } }) ". The original is switched off so you hear it clearly" else "")
-                jump(at)
-                // Long originals would leave the new song as a sliver, so bring it up close.
-                look(total / (frames * 1.1f), at)
-            }
+            val at = if (video) 0L else start.clips.filter { it.track == old }.minOfOrNull { it.x } ?: frame
+            placeMade(start, old, picks.map { it.id }, song, frames, at, beat, at.toDouble(), Stem.entries.toSet(), "Your new song is in")
+        }
+    }
+
+    /** Puts a finished song in the mix. It takes the place of [old], and the songs it came from go quiet. */
+    private suspend fun placeMade(start: Mix, old: Int?, from: List<String>, song: Song, frames: Long, at: Long, beat: Double, beatAt: Double, parts: Set<Stem>, text: String) = withContext(Dispatchers.Main) {
+        if (mix !== start) throw java.io.IOException("Your mix changed while the song was being made. Tap Make it again.")
+        val video = start.video != null && start.videoFrames > 0
+        change { m ->
+            var out = m.tracks.filter { it.id == old || (video && it.role == "music") }.fold(m) { a, t -> a.drop(t.id) }
+            out = out.copy(tracks = out.tracks.map { if (it.songId in from) it.copy(on = List(6) { false }) else it })
+            out = out.add(song.id, song.title, frames); val t = out.tracks.last()
+            val talk = out.tracks.any { it.role == "original" && it.on.any { on -> on } }
+            out.with(t.copy(role = "music", on = Stem.entries.map { it in parts }, vol = List(6) { if (talk) 60 else 85 })).with(out.clips.last().copy(x = at, style = "Off"))
+                .copy(beat = beat, beatAt = beatAt)
+        }
+        sel = mix.tracks.last().id; remade = sel
+        msg = text + (if (start.tracks.any { it.songId in from }) ". The original is switched off" else "")
+        jump(at)
+        // Long originals would leave the new song as a sliver, so bring it up close.
+        look(total / (frames * 1.1f), at)
+    }
+
+    // ---- The same melody with a new sound
+    /** 0 mixes songs into a new one, 1 keeps one song's melody. "Try another" repeats whichever was last. */
+    var makeKind by mutableStateOf(0)
+    var coverSong by mutableStateOf<String?>(null)
+    var coverLead by mutableStateOf(Cover.Lead.STEELPAN)
+    var coverStyle by mutableStateOf(Cover.Style.SOCA)
+    var coverSinger by mutableStateOf(true)
+    /** Zero is the whole song. */
+    var coverSecs by mutableStateOf(0)
+
+    fun makeSong() = if (makeKind == 1) cover() else remix()
+
+    private fun cover() {
+        val pick = coverSong?.let { Library.song(it) } ?: return
+        if (busy != null) return
+        player.pause(); val old = remade; val start = mix
+        work("Giving the melody a new sound") {
+            val seed = kotlin.random.Random.nextInt(1, Int.MAX_VALUE)
+            val (bpm, key) = MixStore.beat(pick.id, stop)
+            val src = Remix.Source(Library.stemsDir(pick.id), beatOf(pick.id) ?: Beat(60.0 * RATE / (bpm ?: 100.0), 0.0), Remix.keyOf(key))
+            val video = start.video != null && start.videoFrames > 0
+            val length = if (video) start.videoFrames else if (coverSecs == 0) null else coverSecs * RATE.toLong()
+            val tmp = java.io.File(ctx.cacheDir, "cover").apply { deleteRecursively(); mkdirs() }
+            try {
+                val r = Cover.make(src, Band(ctx.assets.open("band.bin")), coverLead, coverStyle, coverSinger, length, if (video) start.cues else emptyList(), seed, tmp, stop) { progress = it }
+                val song = Library.addRendered("${coverLead.title} · ${pick.title.substringBefore(" (").take(30)} · ${coverStyle.title}", r.files, r.frames)
+                // A whole song lands exactly on its original, so parts of the two can be swapped freely.
+                val twin = start.tracks.firstOrNull { it.songId == pick.id && it.speed == 0.0 }?.let { t -> start.clips.filter { it.track == t.id }.minByOrNull { it.x } }?.let { it.x - it.off }
+                val at = if (video) 0L else if (length == null) twin?.takeIf { it >= 0 } ?: 0L else start.clips.filter { it.track == old }.minOfOrNull { it.x } ?: frame
+                val note = if (coverSinger && !r.fromSinger) "No clear singing, so it follows the instruments" else "Done. The ${coverLead.title.lowercase()} is on Other" + (if (r.fromSinger) ". Tap Voice for the singer" else "")
+                placeMade(start, old, listOf(pick.id), song, r.frames, at, r.beat, at + r.beatAt, Stem.entries.toSet() - Stem.VOCALS, note)
+            } finally { tmp.deleteRecursively() }
         }
     }
     fun hummed(x: ShortArray) = work("Turning your humming into notes") {

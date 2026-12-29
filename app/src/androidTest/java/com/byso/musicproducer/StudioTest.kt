@@ -165,6 +165,10 @@ class StudioTest {
         press("Try another"); until("another", 120_000) { !any("Stop") && mix().tracks[0].songId != m.tracks[0].songId }; assertEquals(1, mix().tracks.size)
         press("Add"); press("Songs"); press("Make a song from my songs"); press("Same feel"); shot("43-same-feel"); press("Make it")
         until("same feel", 120_000) { !any("Stop") && mix().tracks.single().title.startsWith("Same feel") }
+        press("Add"); press("Songs"); press("Make a song from my songs"); press("Same melody"); shot("45-melody"); press("Violin"); press("Reggae"); shot("46-melody-picked"); press("Make it")
+        until("the melody", 180_000) { !any("Stop") && mix().tracks.single().title.startsWith("Violin ·") }; shot("47-melody-done")
+        mix().tracks.single().let { assertTrue(it.title.endsWith("Reggae")); assertEquals(false, it.on[Stem.VOCALS.ordinal]); assertTrue(it.on[Stem.OTHER.ordinal]); assertEquals(m.videoFrames, it.src) }
+        val was = mix().tracks.single().songId; press("Try another"); until("another melody", 180_000) { !any("Stop") && mix().tracks.single().let { it.songId != was && it.title.startsWith("Violin ·") } }
         press("Save"); press("Save video".takeIf { any(it) } ?: com.byso.musicproducer.mix.MixExport.Kind.VIDEO.action); until("saved", 180_000) { text("Saved in ") }; shot("44-saved")
     }
 }

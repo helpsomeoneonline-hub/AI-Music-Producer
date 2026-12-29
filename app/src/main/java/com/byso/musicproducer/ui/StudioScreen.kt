@@ -209,14 +209,14 @@ internal fun StudioPage(u: MixUi, pad: PaddingValues, beatMaker: () -> Unit, lea
                 if (u.busy != null) Knob("Stop", { u.stopWork() }, Modifier.width(66.dp), text = "Stop", height = 40.dp, size = 14)
                 else if (splitError != null) Knob("OK", { SplitService.clearError() }, Modifier.width(56.dp), text = "OK", height = 40.dp, size = 14)
                 else if (u.problem != null) Knob("OK", { u.problem = null }, Modifier.width(56.dp), text = "OK", height = 40.dp, size = 14)
-                else if (u.remade != null) Knob("Try another", { u.remix() }, Modifier.width(112.dp), text = "Try another", active = M.Green, height = 40.dp, size = 14)
+                else if (u.remade != null) Knob("Try another", { u.makeSong() }, Modifier.width(112.dp), text = "Try another", active = M.Green, height = 40.dp, size = 14)
                 else if (u.looping) Knob("Stop loop", { u.jump(u.frame) }, Modifier.width(96.dp), text = "Stop loop", active = M.Green, height = 40.dp, size = 14)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Knob("Back to start", { u.jump(0); u.look(u.zoom, 0) }, Modifier.width(46.dp), Ic.Start, height = 52.dp)
                 Knob(if (u.playing) "Pause mix" else "Play mix", { if (u.player.playing) u.player.pause() else u.player.play() }, Modifier.width(70.dp), if (u.playing) Ic.Pause else Ic.Play, active = M.Pink, height = 52.dp)
                 Text(fine(u.frame), Modifier.weight(1f), color = M.Ink, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
-                Knob("Zoom", { u.zoomStep() }, Modifier.width(62.dp), Ic.Zoom, if (u.zoom >= 10) "${u.zoom.roundToInt()}×" else "${(u.zoom * 10).roundToInt() / 10f}×".replace(".0", ""), height = 52.dp, size = 13)
+                Knob("Zoom", { u.zoomStep() }, Modifier.width(62.dp), Ic.Zoom, if (u.zoom >= 10) "${u.zoom.roundToInt()}×" else if (u.zoom >= 1.95f) "${u.zoom.roundToInt()}×" else "${(u.zoom * 10).roundToInt() / 10f}×".replace(".0", ""), height = 52.dp, size = 13)
                 Row(
                     Modifier.height(52.dp).drawBehind { drawRoundRect(Yellow.darker(), Offset(0f, 3.dp.toPx()), size, CornerRadius(16.dp.toPx())) }
                         .clip(RoundedCornerShape(16.dp)).background(Yellow)
@@ -253,7 +253,7 @@ internal fun StudioPage(u: MixUi, pad: PaddingValues, beatMaker: () -> Unit, lea
                     .pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (sheet == "remix") RemixSheet(u) { sheet = ""; use("sound"); u.remix() } else if (sheet == "save") SaveSheet(u) { sheet = ""; scroll(4) } else {
+                if (sheet == "remix") RemixSheet(u) { sheet = ""; use("sound"); u.makeSong() } else if (sheet == "save") SaveSheet(u) { sheet = ""; scroll(4) } else {
                     Label("More", 21)
                     fun go(t: Int, l: Int) { u.player.pause(); sheet = ""; leave(t, l) }
                     Choice("My songs", "Split, delete, and Like or Not for me") { go(0, 0) }
@@ -301,7 +301,8 @@ private fun RemixSheet(u: MixUi, make: () -> Unit) {
         // Start with the song already in the mix.
         if (picks.isEmpty()) u.remixSongs = u.mix.tracks.map { it.songId }.filter { id -> list.any { it.id == id } }.distinct().take(1)
     }
-    Label("Make a new song", 21)
+    Tabs(listOf("Mix my songs", "Same melody"), u.makeKind) { u.makeKind = it }
+    if (u.makeKind == 1) { CoverPicks(u, list, make); return }
     MixNote("Pick one or two songs. The app uses their instruments and leaves the voices out.")
     if (list.isEmpty()) MixNote("No songs are ready yet. Add one from your phone first. It has to be split before it can be used.")
     Column(Modifier.heightIn(max = 250.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -332,6 +333,26 @@ private fun RemixSheet(u: MixUi, make: () -> Unit) {
     if (u.mix.video != null && u.mix.videoFrames > 0) MixNote("It will run ${u.mix.videoFrames / RATE} seconds, to match your video" + if (u.mix.cues.isNotEmpty()) " and its ${u.mix.cues.size} big moments." else ".")
     else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(15, 30, 60).forEach { s -> Chip("$s seconds", u.remixSecs == s, Modifier.weight(1f)) { u.remixSecs = s } } }
     Knob("Make it", { if (picks.isNotEmpty()) make() }, Modifier.fillMaxWidth(), text = if (picks.isEmpty()) "Pick a song first" else "Make it", active = M.Pink.takeIf { picks.isNotEmpty() }, height = 58.dp, size = 18)
+}
+
+/** One song's melody, played by another instrument over new music. */
+@Composable
+private fun CoverPicks(u: MixUi, list: List<Song>, make: () -> Unit) {
+    LaunchedEffect(Unit) { if (list.none { it.id == u.coverSong }) u.coverSong = u.mix.tracks.map { it.songId }.firstOrNull { id -> list.any { it.id == id } } ?: list.firstOrNull()?.id }
+    MixNote(if (list.isEmpty()) "No songs are ready yet. Add one from your phone first. It has to be split before it can be used." else "Keeps the song's tune and chords. Everything else is new.")
+    Across { list.sortedByDescending { it.id == u.coverSong }.forEach { s -> key(s.id) { Box(Modifier.width(190.dp).padding(bottom = 3.dp)) { Choice(s.title.take(34).let { if (it.length > 20) it.take(19) + "…" else it }, clock(s.durationMs), s.id == u.coverSong) { u.coverSong = s.id } } } } }
+    @Composable fun <T> choose(items: List<T>, now: T, name: (T) -> String, color: Color, set: (T) -> Unit) = items.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { row.forEach { x -> Chip(name(x), x == now, Modifier.weight(name(x).length + 4f), color) { set(x) } } } }
+    Label("Who plays the melody?", 16)
+    choose(com.byso.musicproducer.mix.Cover.Lead.entries, u.coverLead, { it.title }, M.Pink) { u.coverLead = it }
+    Label("Music behind it", 16)
+    choose(com.byso.musicproducer.mix.Cover.Style.entries, u.coverStyle, { it.title }, M.Green) { u.coverStyle = it }
+    Label("Take the tune from", 16)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Chip("The singer", u.coverSinger, Modifier.weight(1f)) { u.coverSinger = true }; Chip("The instruments", !u.coverSinger, Modifier.weight(1f)) { u.coverSinger = false } }
+    if (u.mix.video != null && u.mix.videoFrames > 0) MixNote("Uses the most tuneful ${u.mix.videoFrames / RATE} seconds, to match your video.")
+    else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(30 to "30 seconds", 60 to "60 seconds", 0 to "Whole song").forEach { (n, t) -> Chip(t, u.coverSecs == n, Modifier.weight(1f)) { u.coverSecs = n } } }
+    val ready = list.any { it.id == u.coverSong }
+    Knob("Make it", { if (ready) make() }, Modifier.fillMaxWidth(), text = if (ready) "Make it" else "Add a song first", active = M.Pink.takeIf { ready }, height = 56.dp, size = 18)
+    MixNote("The tune still belongs to its writer, so an ad can still be flagged.")
 }
 
 @Composable
