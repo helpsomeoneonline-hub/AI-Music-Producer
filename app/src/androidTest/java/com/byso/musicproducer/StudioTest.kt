@@ -51,7 +51,7 @@ class StudioTest {
     /** The saved mix, once nothing is still being worked out. */
     private fun mix(): Mix {
         val f = File(ctx.filesDir, "mix/mix.json"); var was = ""; val end = System.currentTimeMillis() + 60_000
-        while (System.currentTimeMillis() < end) { rule.waitForIdle(); Thread.sleep(900); val now = f.readText(); if (now == was && !any("Stop")) break; was = now }
+        while (System.currentTimeMillis() < end) { rule.waitForIdle(); Thread.sleep(900); if (any("Stop")) { was = ""; continue }; val now = f.readText(); if (now == was) break; was = now }
         return Mix.from(org.json.JSONObject(f.readText()))
     }
 
