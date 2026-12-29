@@ -90,31 +90,19 @@ private fun Root() {
     val songs by Library.songs.collectAsStateWithLifecycle()
     val job by SplitService.job.collectAsStateWithLifecycle()
     val song = songs.firstOrNull { it.id == open }
-    if (song != null) BackHandler { open = null } else if (tab != 1) BackHandler { if (library == 2) library = 0 else tab = 1 }
+    if (song != null) BackHandler { open = null } else if (tab != 1) BackHandler { tab = 1 }
 
     Scaffold(
         containerColor = C.Bg, contentWindowInsets = WindowInsets.safeDrawing,
-        bottomBar = {
-            if (song == null) NavigationBar(containerColor = C.White) {
-                listOf("Library" to Icons.Filled.PlayArrow, "Studio" to Icons.Filled.Create, "My Taste" to Icons.Filled.Star).forEachIndexed { i, (label, icon) ->
-                    NavigationBarItem(
-                        selected = tab == i, onClick = { tab = i; diag = false }, icon = { Icon(icon, null) }, label = { Text(if (label == "Inspiration") "Clips" else label, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = C.White, indicatorColor = C.Coral, selectedTextColor = C.Coral,
-                            unselectedIconColor = C.Muted, unselectedTextColor = C.Muted,
-                        ),
-                    )
-                }
-            }
-        },
     ) { pad ->
         Box(Modifier.fillMaxSize().background(C.Bg), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
                 when {
                     song != null -> MixerScreen(song, job, pad, onBack = { open = null })
-                    tab == 1 -> MixRoot(pad, beatClip) { beatClip = null }
-                    tab == 2 -> TasteScreen(pad)
+                    tab == 1 -> MixRoot(pad, beatClip, { beatClip = null }) { t, l -> library = l; diag = false; tab = t }
+                    tab == 2 -> Column(Modifier.fillMaxSize().padding(pad)) { ToMix { tab = 1 }; TasteScreen(PaddingValues(0.dp)) }
                     else -> Column(Modifier.fillMaxSize().padding(pad)) {
+                        ToMix { tab = 1 }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             listOf("Songs","Clips","Settings").forEachIndexed { i, title ->
                                 TextButton(onClick = { library = i; diag = false }) {
@@ -137,6 +125,9 @@ private fun Root() {
         }
     }
 }
+
+@Composable
+private fun ToMix(go: () -> Unit) = Box(Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp)) { Btn3D("‹  Back to my mix", go, color = C.Coral, height = 46.dp) }
 
 fun PaddingValues.plusEdges() = PaddingValues(
     start = 18.dp, end = 18.dp, top = calculateTopPadding() + 16.dp, bottom = calculateBottomPadding() + 20.dp,

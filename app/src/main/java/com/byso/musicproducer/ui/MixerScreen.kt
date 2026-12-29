@@ -165,7 +165,7 @@ fun MixerScreen(song: Song, job: Job?, pad: PaddingValues, onBack: () -> Unit) {
                     val enabled=Stem.entries.map { muted[it]!=true && (!solo.values.any {v->v} || solo[it]==true) }
                     scope.launch {
                         val ok=withContext(Dispatchers.IO){runCatching{com.byso.musicproducer.mix.saveHit(ctx,song,t,enabled)}.isSuccess}
-                        toast(ctx,if(ok)"Saved in Studio → Moments" else "Marked, but couldn't save audio")
+                        toast(ctx,if(ok)"Saved. In your mix, tap Add, then Liked" else "Marked, but couldn't save audio")
                     }
                 },
                     Modifier.fillMaxWidth(), color = C.Coral, height = 60.dp, fontSize = 19)

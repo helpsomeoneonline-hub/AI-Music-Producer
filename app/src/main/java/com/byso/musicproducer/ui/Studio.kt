@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.byso.musicproducer.taste.Keys
@@ -22,9 +23,17 @@ import com.byso.musicproducer.taste.Taste
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
+/** The Beat tray's link to the beat maker. It borrows the generator and never saves over the main beat. */
+internal class QuickBeat {
+    var ready by mutableStateOf(false)
+    var made by mutableStateOf(false)
+    var note by mutableStateOf("")
+    var run: (String) -> Unit = {}
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit, mixer: com.byso.musicproducer.mix.MixUi, back: () -> Unit) {
+internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit, mixer: com.byso.musicproducer.mix.MixUi, quick: QuickBeat? = null, back: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("studio", 0) }
     val scope = rememberCoroutineScope()
@@ -69,9 +78,11 @@ internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit, m
                         }
                         mixer.insertBeat(made, bpm)
                         back()
-                    } catch (e: Exception) { adding.set(false); send("message","Could not add beat. Check free space and try again.") }
+                        if (quick != null) adding.set(false)
+                    } catch (e: Exception) { adding.set(false); quick?.note = "Could not add the beat. Check free space and try again."; send("message","Could not add beat. Check free space and try again.") }
                 }
             }
+            @JavascriptInterface fun say(text: String) { scope.launch { quick?.note = text.take(120) } }
             @JavascriptInterface fun clips(): String = org.json.JSONArray().apply {
                 Library.clips.value.forEach { c ->
                     put(JSONObject().put("id", c.id).put("title", c.songTitle)
@@ -97,13 +108,14 @@ internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit, m
             }
             @JavascriptInterface fun beatData(): String = prefs.getString("beats.v1", "") ?: ""
             @JavascriptInterface fun storeBeats(json: String): Boolean {
+                if (quick != null) return true
                 if (json.length > 1500000) return false
                 prefs.edit().putString("beats.v1", json).apply()
                 return true
             }
             @JavascriptInterface fun read(): String = prefs.getString("loop", "") ?: ""
             @JavascriptInterface fun save(json: String) {
-                if (json.length <= 600000) prefs.edit().putString("loop", json).apply()
+                if (quick == null && json.length <= 600000) prefs.edit().putString("loop", json).apply()
             }
             @JavascriptInterface fun guide(): String {
                 val facts = Library.songs.value.filter { it.rating > 0 }.take(40).mapNotNull {
@@ -131,7 +143,7 @@ internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit, m
             }
         }
     }
-    AndroidView(modifier = Modifier.padding(pad).fillMaxSize(), factory = { context ->
+    AndroidView(modifier = if (quick != null) Modifier.size(1.dp) else Modifier.padding(pad).fillMaxSize(), factory = { context ->
         WebView(context).apply {
             web = this
             settings.javaScriptEnabled = true
@@ -141,6 +153,13 @@ internal fun Studio(pad: PaddingValues, clipId: String?, consumed: () -> Unit, m
             settings.blockNetworkLoads = true
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+                override fun onPageFinished(view: WebView, url: String?) {
+                    if (quick == null) return
+                    // Parts locked or muted in the full beat maker must not hold back a quick beat.
+                    view.evaluateJavascript("song.parts.forEach(p=>{p.lock=false;p.mute=false});message=(old=>s=>{old(s);Producer.say(s)})(message)", null)
+                    quick.run = { js -> web?.evaluateJavascript(js, null) }
+                    quick.ready = true
+                }
             }
             addJavascriptInterface(bridge, "Producer")
             val html = context.assets.open("Studio.html").bufferedReader().use { it.readText() }

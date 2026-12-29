@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,6 +74,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -85,6 +87,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -116,7 +119,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Colours from the mixer mock-up. */
-private object M {
+internal object M {
     val Bg = Color(0xFFEEF3FF); val Ink = Color(0xFF17213F); val Soft = Color(0xFF3B4870)
     val Tray = Color(0xFFDDE5F6); val TrayTop = Color(0xFFBCC9E6); val Lane = Color(0xFFC9D5EE); val Off = Color(0xFFD3DCEF)
     val Pink = Color(0xFFE11D63); val Blue = Color(0xFF1257D6); val Green = Color(0xFF0B7A4B); val Red = Color(0xFFC8143C); val Snap = Color(0xFFFF7A00)
@@ -133,8 +136,15 @@ private fun icon(d: String, fill: Boolean = false) = ImageVector.Builder(default
     else addPath(addPathNodes(d), stroke = ink, strokeLineWidth = 2.4f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
 }.build()
 
-private object Ic {
+internal object Ic {
     val Note = icon("M9 18V5l11-2v13M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M14 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
+    val Redo = icon("M15 14l5-5l-5-5M20 9H9a5 5 0 0 0 0 10h3")
+    val Menu = icon("M4 7h16M4 12h16M4 17h16")
+    val Add = icon("M12 4v16M4 12h16")
+    val Sound = icon("M5 4v6M5 14v6M12 4v9M12 17v3M19 4v3M19 11v9M2 12h6M9 15h6M16 9h6")
+    val Blend = icon("M3 6c9 0 9 12 18 12M3 18c9 0 9 -12 18 -12")
+    val Idea = icon("M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0z")
+    val Heart = icon("M12 21C5 15 2 12 2 8a5 5 0 0 1 10 -2a5 5 0 0 1 10 2c0 4 -3 7 -10 13z", true)
     val Undo = icon("M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3")
     val Start = icon("M19 5v14L8 12zM5 5h3v14H5z", true)
     val Play = icon("M7 4v16l13-8z", true)
@@ -150,7 +160,7 @@ private object Ic {
 
 /** Raised button. [active] fills it with a colour; otherwise it is a light knob. */
 @Composable
-private fun Knob(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, text: String? = null, active: Color? = null, height: Dp = 48.dp, size: Int = 15, stacked: Boolean = false, state: String? = null) {
+internal fun Knob(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, text: String? = null, active: Color? = null, height: Dp = 48.dp, size: Int = 15, stacked: Boolean = false, state: String? = null) {
     val face = active ?: Color(0xFFF3F6FD); val ink = if (active != null) Color.White else M.Ink
     val shape = RoundedCornerShape(16.dp)
     Box(
@@ -173,26 +183,26 @@ private fun Knob(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
 private fun Color.over(b: Color) = Color(red * alpha + b.red * (1 - alpha), green * alpha + b.green * (1 - alpha), blue * alpha + b.blue * (1 - alpha))
 
 @Composable
-private fun Modifier.tap(f: () -> Unit): Modifier { val g by rememberUpdatedState(f); return pointerInput(Unit) { detectTapGestures { g() } } }
+internal fun Modifier.tap(f: () -> Unit): Modifier { val g by rememberUpdatedState(f); return pointerInput(Unit) { detectTapGestures { g() } } }
 
 @Composable
-private fun Sunk(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Column(
+internal fun Sunk(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Column(
     modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.verticalGradient(0f to M.TrayTop, 0.1f to M.Tray, 1f to M.Tray)).padding(8.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
 ) { content() }
 
-@Composable private fun Label(t: String, size: Int = 15, color: Color = M.Ink) = Text(t, color = color, fontSize = size.sp, fontWeight = FontWeight.ExtraBold)
-@Composable private fun Heading(t: String) = Label(t, 18)
-@Composable private fun Small(t: String) = Text(t, color = M.Soft, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+@Composable internal fun Label(t: String, size: Int = 15, color: Color = M.Ink) = Text(t, color = color, fontSize = size.sp, fontWeight = FontWeight.ExtraBold)
+@Composable internal fun Heading(t: String) = Label(t, 18)
+@Composable internal fun Small(t: String) = Text(t, color = M.Soft, fontSize = 14.sp, fontWeight = FontWeight.Bold)
 
-private fun fine(f: Long): String { val t = f * 10 / RATE; return "%d:%02d.%d".format(t / 600, t / 10 % 60, t % 10) }
+internal fun fine(f: Long): String { val t = f * 10 / RATE; return "%d:%02d.%d".format(t / 600, t / 10 % 60, t % 10) }
 
-/** The mixer, its Songs, Adjust and Export pages. */
+/** One screen for the whole mix. The full beat maker is the only other page. */
 @Composable
-fun MixRoot(pad: PaddingValues, clipId: String?, consumed: () -> Unit) {
+fun MixRoot(pad: PaddingValues, clipId: String?, consumed: () -> Unit, leave: (Int, Int) -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var ui by remember { mutableStateOf<MixUi?>(null) }
-    var page by rememberSaveable { mutableIntStateOf(if (clipId != null) 4 else 0) }
+    var beats by rememberSaveable { mutableStateOf(clipId != null) }
     LaunchedEffect(Unit) {
         val m = withContext(Dispatchers.IO) { MixStore.open(ctx) }
         ui = MixUi(ctx.applicationContext, scope, m).also { it.loadPeaks() }
@@ -211,111 +221,58 @@ fun MixRoot(pad: PaddingValues, clipId: String?, consumed: () -> Unit) {
             }
         }
     }
-    if (page != 0) BackHandler { page = 0 }
+    if (beats) BackHandler { beats = false }
     Box(Modifier.fillMaxSize().background(M.Bg)) {
         when {
             u == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Small("Opening your mix...") }
-            page == 4 -> Column(Modifier.fillMaxSize().padding(pad)) {
-                PageTop("Create a beat") { page = 0 }
-                Studio(PaddingValues(0.dp), clipId, consumed, u) { page = 0 }
+            beats -> Column(Modifier.fillMaxSize().padding(pad)) {
+                PageTop("Beat maker") { beats = false }
+                Studio(PaddingValues(0.dp), clipId, consumed, u) { beats = false }
             }
-            page == 1 -> SongsPage(u, pad) { page = 0 }
-            page == 2 -> AdjustPage(u, pad) { page = 0 }
-            page == 3 -> ExportPage(u, pad, { page = 1 }) { page = 0 }
-            else -> MixerPage(u, pad) { u.player.pause(); page = it }
+            else -> StudioPage(u, pad, { u.player.pause(); beats = true }, leave)
         }
     }
 }
 
-private fun PaddingValues.tight() = PaddingValues(start = 14.dp, end = 14.dp, top = calculateTopPadding() + 8.dp, bottom = calculateBottomPadding() + 12.dp)
+internal fun PaddingValues.tight() = PaddingValues(start = 14.dp, end = 14.dp, top = calculateTopPadding() + 8.dp, bottom = calculateBottomPadding() + 12.dp)
 
-@Composable
-private fun MixerPage(u: MixUi, pad: PaddingValues, go: (Int) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(pad.tight()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Knob("Songs", { go(1) }, Modifier.width(48.dp), Ic.Note)
-            Text(u.mix.name, Modifier.weight(1f), color = M.Ink, fontSize = 22.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Knob("Undo", { u.undo() }, Modifier.width(48.dp), Ic.Undo)
-            Knob("Export", { u.player.pause(); go(3) }, Modifier.width(92.dp), text = "Export", active = M.Blue, size = 16)
-        }
-        if (u.mix.video != null) androidx.compose.runtime.key(u.mix.video) { VideoPane(u) { go(1) } }
-        when {
-            u.videoStage.isNotEmpty() -> {
-                Text(u.videoStage+" · "+(u.progress*100).toInt()+"% · Stay in Studio", color=M.Ink,fontSize=13.sp)
-                androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-            u.mix.videoPending -> Text("Video saved · "+(u.problem ?: "Open Video beat → Rebuild soundtrack"), color=M.Red, fontSize=14.sp,maxLines=3)
-            u.recoverable!=null -> Text("Video copy found · Open Video beat to recover it",color=M.Ink,fontSize=14.sp)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Knob("Add track", { go(1) }, Modifier.weight(1f), text = "+ Track", size = 14)
-            Knob("Make beat", { go(4) }, Modifier.weight(1f), text = "Make beat", active = M.Green, size = 14)
-            ProducerControls(u, Modifier.weight(1f)) { go(4) }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Knob("Back to start", { u.jump(0); u.look(u.zoom, 0) }, Modifier.width(48.dp), Ic.Start)
-            Knob(if (u.playing) "Pause mix" else "Play mix", { if (u.player.playing) u.player.pause() else { u.player.play() } }, Modifier.width(66.dp), if (u.playing) Ic.Pause else Ic.Play, active = M.Pink)
-            Text(fine(u.frame), Modifier.weight(1f), color = M.Ink, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1)
-            Knob("Zoom", { u.zoomStep() }, Modifier.width(82.dp), Ic.Zoom, if (u.zoom >= 10) "${u.zoom.roundToInt()}×" else "${(u.zoom * 10).roundToInt() / 10f}×".replace(".0", ""))
-            Knob("Adjust", { if (u.sel != null) go(2) else u.msg = "Add a song first" }, Modifier.width(74.dp), text = "Adjust")
-        }
-        MomentBar(u)
-        Ruler(u)
-        JoinControls(u)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (u.mix.tracks.isEmpty()) Sunk {
-                Label("Start your mix", 18); Small("Add a song, then tap ♥ Like while it plays. Hold ♥ for manual selection. For an ad, choose Video beat.")
-                Knob("Add songs", { go(1) }, Modifier.fillMaxWidth(), Ic.Note, "Add songs", M.Pink, 56.dp, 17)
-            }
-            u.mix.tracks.forEachIndexed { i, t -> androidx.compose.runtime.key(t.id) { Track(u, t, i) } }
-        }
-        if (u.cutMode) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            fun time(f: Long?) = f?.let { "%d:%05.2f".format(it / RATE / 60, it / RATE.toDouble() % 60) }
-            Knob("Start of cut at the line", { u.mark(true) }, Modifier.weight(1f), text = time(u.markA)?.let { "Start $it" } ?: "Start here", active = M.Blue.takeIf { u.markA != null }, size = 13)
-            Knob("End of cut at the line", { u.mark(false) }, Modifier.weight(1f), text = time(u.markB)?.let { "End $it" } ?: "End here", active = M.Blue.takeIf { u.markB != null }, size = 13)
-            Knob("Cut out between the marks", { u.cutMarked() }, Modifier.weight(1f), text = "Cut it out", active = M.Red.takeIf { u.markA != null && u.markB != null }, size = 13)
-        }
-        Text(
-            u.busy?.let { "$it... ${(u.progress * 100).toInt()}%" } ?: u.problem ?: u.msg, Modifier.fillMaxWidth(),
-            color = if (u.busy == null && u.problem != null) M.Red else M.Soft, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2,
-        )
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(M.Tray).padding(6.dp, 6.dp, 6.dp, 9.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            val w = Modifier.weight(1f)
-            @Composable fun tool(name: String, ic: ImageVector, label: String = name, active: Color? = null, state: String? = null, f: () -> Unit) = Knob(label, f, w, ic, name, active, 56.dp, 11, stacked = true, state = state)
-            tool("Move", Ic.Move, active = M.Blue.takeIf { !u.cutMode }) { u.cutMode = false; u.clearMarks(); u.msg = "Drag to move. Drag a dark end to trim." }
-            tool("Cut", Ic.Cut, active = M.Red.takeIf { u.cutMode }) { u.cutMode = true; u.msg = "Slide across the part to cut, or mark two points at the line" }
-            tool("Split", Ic.Split, "Split at the line") { u.split() }
-            tool("Snap", Ic.Snap, active = M.Green.takeIf { u.snap }, state = if (u.snap) "On" else "Off") { u.snap = !u.snap; u.msg = if (u.snap) "Snap is on" else "Snap is off" }
-            tool("Earlier", Ic.Back, "Nudge earlier") { u.nudge(-1) }
-            tool("Later", Ic.Next, "Nudge later") { u.nudge(1) }
-        }
-    }
-}
-
-/** One finger edits, two fingers zoom. */
-private fun Modifier.fingers(u: MixUi, track: Int?) = pointerInput(u, track) {
-    val edge = 34.dp.toPx(); val reach = 9.dp.toPx(); val slop = 3.dp.toPx()
+/** One finger edits, two fingers zoom. On a track, sliding up or down scrolls the list and a tap calls [onTap]. */
+private fun Modifier.fingers(u: MixUi, track: Int?, onTap: () -> Unit = {}) = pointerInput(u, track) {
+    val edge = 34.dp.toPx(); val reach = 9.dp.toPx(); val slop = 3.dp.toPx(); val start = 6.dp.toPx()
     awaitEachGesture {
-        val first = awaitFirstDown(); first.consume()
+        val first = awaitFirstDown()
         val w = size.width.toFloat().coerceAtLeast(1f)
-        u.down(track, first.position.x / w, edge / w)
+        var began = track == null; var tapped = false; var scrolls = false
+        if (began) { first.consume(); u.down(null, first.position.x / w, edge / w) }
         var pinch = false; var gap = 1f; var zoom = 1f; var spot = 0f
         while (true) {
             val e = awaitPointerEvent(); val on = e.changes.filter { it.pressed }
-            if (on.isEmpty()) { e.changes.forEach { it.consume() }; break }
+            if (on.isEmpty()) {
+                if (!began && !pinch) { u.down(track, first.position.x / w, edge / w); tapped = true }
+                e.changes.forEach { it.consume() }; break
+            }
             if (on.size >= 2) {
                 val a = on[0].position.x; val b = on[1].position.x; val mid = (a + b) / 2 / w
-                if (!pinch) { pinch = true; u.cancel(); gap = abs(a - b).coerceAtLeast(20f); zoom = u.zoom; spot = u.left + mid * u.span }
+                if (!pinch) { pinch = true; if (began) u.cancel(); gap = abs(a - b).coerceAtLeast(20f); zoom = u.zoom; spot = u.left + mid * u.span }
                 else { val z = (zoom * abs(a - b).coerceAtLeast(20f) / gap).coerceIn(1f, u.maxZoom); u.look(z, (spot - mid * (u.total / z)).toLong()); u.msg = "Zoom ${(u.zoom * 10).roundToInt() / 10f}×" }
-            } else if (!pinch) on.firstOrNull { it.id == first.id }?.let { u.drag(it.position.x / w, reach / w, slop / w) }
-            e.changes.forEach { it.consume() }
+            } else if (!pinch) on.firstOrNull { it.id == first.id }?.let {
+                if (!began) {
+                    val dx = abs(it.position.x - first.position.x); val dy = abs(it.position.y - first.position.y)
+                    if (it.isConsumed || (dy > viewConfiguration.touchSlop && dy > dx)) scrolls = true
+                    else if (dx >= start && dx >= dy) { began = true; u.down(track, first.position.x / w, edge / w) }
+                }
+                if (began) u.drag(it.position.x / w, reach / w, slop / w)
+            }
+            if (scrolls) break
+            if (began || pinch) e.changes.forEach { it.consume() }
         }
-        if (!pinch) u.up()
+        if (!pinch && !scrolls) u.up()
+        if (tapped) onTap()
     }
 }
 
 @Composable
-private fun Ruler(u: MixUi) = Canvas(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(36.dp).systemGestureExclusion().clipToBounds().semantics { contentDescription = "Timeline" }.fingers(u, null)) {
+internal fun Ruler(u: MixUi) = Canvas(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(36.dp).systemGestureExclusion().clipToBounds().semantics { contentDescription = "Timeline" }.fingers(u, null)) {
     for (cue in u.mix.cues) {
         val mark=(cue-u.left).toFloat()/u.span*size.width
         drawLine(M.Pink,Offset(mark,0f),Offset(mark,size.height),2.dp.toPx())
@@ -331,14 +288,17 @@ private fun Ruler(u: MixUi) = Canvas(Modifier.fillMaxWidth().padding(horizontal 
     drawRoundRect(M.Ink, Offset(x - 15.dp.toPx(), 0f), Size(30.dp.toPx(), size.height), CornerRadius(10.dp.toPx()))
 }
 
+/** One song. The chosen one is taller and shows its name with Remove; its other controls are in the tray. */
 @Composable
-private fun Track(u: MixUi, t: MixTrack, i: Int) {
+internal fun Track(u: MixUi, t: MixTrack, i: Int, joins: List<com.byso.musicproducer.mix.Crossing>, blending: Int?, onTap: () -> Unit, onJoin: (com.byso.musicproducer.mix.Crossing) -> Unit) {
+    val tapped by rememberUpdatedState(onTap)
+    var wide by remember { mutableIntStateOf(0) }
     val on = u.sel == t.id; val color = M.Songs[i % M.Songs.size]
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.Tray).border(3.dp, if (on) M.Blue else Color.Transparent, RoundedCornerShape(18.dp)).padding(6.dp, 6.dp, 6.dp, 9.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.Tray).border(3.dp, if (on) M.Blue else Color.Transparent, RoundedCornerShape(18.dp)).padding(5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (on) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(12.dp).background(color, RoundedCornerShape(6.dp)))
             Text(t.title, Modifier.weight(1f), color = M.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -349,18 +309,18 @@ private fun Track(u: MixUi, t: MixTrack, i: Int) {
                     if (u.mix.end == 0L) { u.player.pause(); u.jump(0) }
                     else if (u.frame > u.mix.end) u.jump(u.mix.end)
                 },
-                modifier = Modifier.height(48.dp).semantics { contentDescription = "Remove track ${i + 1} from mix" },
+                modifier = Modifier.height(44.dp).semantics { contentDescription = "Remove track ${i + 1} from mix" },
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                     containerColor = Color(0xFFFFE4EB), contentColor = Color(0xFFA01439))
             ) { Text("Remove", fontWeight = FontWeight.Bold, fontSize = 14.sp) }
         }
-        Box(Modifier.fillMaxWidth().height(if (on) 64.dp else 48.dp).clip(RoundedCornerShape(12.dp)).background(M.Lane)) {
+        Box(Modifier.fillMaxWidth().height(if (on) 64.dp else 48.dp).onSizeChanged { wide = it.width }.clip(RoundedCornerShape(12.dp)).background(M.Lane)) {
             val p = u.peaks[t.id]
             // The loudest moment of the whole song sets the scale.
             val top = remember(p) { p?.let { r -> var m = 1; for (k in r[0].indices) { var s = 0; for (q in r) s += q[k].toInt() and 255; if (s > m) m = s }; m } ?: 1 }
-            Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Song ${i + 1}, ${t.title}" }.fingers(u, t.id)) {
+            Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Song ${i + 1}, ${t.title}"; onClick { u.sel = t.id; tapped(); true } }.fingers(u, t.id) { tapped() }) {
                 val span = u.span; val left = u.left; val w = size.width; val grip = (if (on) 24 else 14).dp.toPx(); val g3 = 3.dp.toPx()
                 val solo = u.solo
                 val gain = IntArray(6) { s -> if (solo != null) (if (solo.first == t.id && solo.second == s) 100 else 0) else if (t.on[s]) t.vol[s] else 0 }
@@ -402,20 +362,23 @@ private fun Track(u: MixUi, t: MixTrack, i: Int) {
             }
             // Drawn on its own so the graph isn't redrawn while playing.
             Canvas(Modifier.fillMaxSize()) { val x = (u.frame - u.left).toFloat() / u.span * size.width; if (x in 0f..size.width) drawLine(M.Ink, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx()) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            for (s in PART_ORDER) {
-                val k = s.ordinal; val solo = u.solo; val lit = if (solo != null) solo.first == t.id && solo.second == k else t.on[k]
-                Box(
-                    Modifier.weight(1f).height(44.dp)
-                        .drawBehind { if (lit) drawRoundRect(M.part(s).darker(), Offset(0f, 3.dp.toPx()), size, CornerRadius(12.dp.toPx())) }
-                        .clip(RoundedCornerShape(12.dp)).background(if (lit) M.part(s) else M.Off)
-                        .semantics { contentDescription = "${s.short}, Song ${i + 1}"; role = Role.Switch; stateDescription = if (t.on[k]) "On" else "Removed"; onClick { u.togglePart(t.id, k); true } }
-                        .pointerInput(u, t.id, k) {
-                            detectTapGestures(onPress = { tryAwaitRelease(); u.hearAlone(null) }, onLongPress = { u.hearAlone(t.id to k) }, onTap = { u.togglePart(t.id, k) })
-                        },
-                    contentAlignment = Alignment.Center,
-                ) { Text(s.short, color = if (lit) Color.White else Color(0xFF4A5678), fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, textDecoration = if (lit) null else TextDecoration.LineThrough) }
+            if (wide > 0) {
+                val head = u.mix.clips.filter { it.track == t.id }.minByOrNull { it.x }
+                if (!on && head != null) {
+                    val x = ((head.x - u.left).toFloat() / u.span * wide).coerceAtLeast(0f)
+                    if (x < wide * 0.8f) Text(t.title, Modifier.offset { IntOffset((x + 18.dp.toPx()).roundToInt(), 0) }.widthIn(max = 170.dp), color = M.Ink, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                for (j in joins) {
+                    val x = (j.b.x - u.left).toFloat() / u.span * wide
+                    if (x >= 0 && x <= wide) Box(
+                        // Beside the song's start when there is room, so its trim end stays free.
+                        Modifier.offset { val s = 66.dp.toPx(); IntOffset((if (x > s) x - s else (x + 28.dp.toPx()).coerceAtMost(wide - s)).roundToInt(), 0) }
+                            .align(Alignment.CenterStart).size(62.dp, 44.dp)
+                            .clip(RoundedCornerShape(14.dp)).background(if (blending == j.b.id) M.Green else M.Ink)
+                            .semantics { contentDescription = "Blend into ${t.title}"; role = Role.Button; onClick { onJoin(j); true } }.tap { onJoin(j) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Blend", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black) }
+                }
             }
         }
     }
@@ -423,7 +386,7 @@ private fun Track(u: MixUi, t: MixTrack, i: Int) {
 
 /** The picture follows the mix. Its own sound stays off. */
 @Composable
-private fun VideoPane(u: MixUi, onAdd: () -> Unit) {
+internal fun VideoPane(u: MixUi, tall: Boolean, onSize: () -> Unit, onAdd: () -> Unit) {
     val file = remember(u.mix.video) { MixStore.video(u.mix) }
     val shape = RoundedCornerShape(20.dp)
     if (file == null) {
@@ -452,7 +415,7 @@ private fun VideoPane(u: MixUi, onAdd: () -> Unit) {
             delay(if (u.player.playing) 250 else 90)
         }
     }
-    Box(Modifier.fillMaxWidth().height(104.dp).clip(shape).background(M.Ink), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(if (tall) 104.dp else 48.dp).clip(shape).background(M.Ink), contentAlignment = Alignment.Center) {
         AndroidView({ c ->
             TextureView(c).apply {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
@@ -473,13 +436,15 @@ private fun VideoPane(u: MixUi, onAdd: () -> Unit) {
         }, Modifier.fillMaxHeight().aspectRatio(ratio, matchHeightConstraintsFirst = true))
         if(failed) Text("Preview unavailable. Try an H.264 MP4.",color=Color.White,fontSize=14.sp)
         else if(!ready)Text("Opening picture…",color=Color.White,fontSize=14.sp)
-        Text("Video", Modifier.align(Alignment.TopStart).padding(10.dp).background(M.Ink, RoundedCornerShape(10.dp)).padding(10.dp, 4.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.align(Alignment.TopEnd).height(48.dp).tap(onSize).semantics { contentDescription = if (tall) "Shrink the video" else "Make the video bigger"; role = Role.Button; onClick { onSize(); true } }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            Text(if (tall) "Shrink" else "Bigger", Modifier.background(Color(0xFF33426E), RoundedCornerShape(11.dp)).padding(11.dp, 5.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
 @Composable
 private fun PageTop(title: String, back: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    Knob("Back to mixer", back, Modifier.width(48.dp), Ic.Back); Text(title, color = M.Ink, fontSize = 24.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Knob("Back to my mix", back, Modifier.width(48.dp), Ic.Back); Text(title, color = M.Ink, fontSize = 24.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -489,101 +454,14 @@ fun SwitchRow(title: String, note: String, on: Boolean, set: (Boolean) -> Unit) 
 }
 
 @Composable
-private fun Working(u: MixUi) {
+internal fun Working(u: MixUi) {
     u.busy?.let { Card3D { Label("$it...", 16); Bar(u.progress, M.Pink); Knob("Stop", { u.stopWork() }, Modifier.width(90.dp), text = "Stop") } }
     if (u.busy == null) u.problem?.let { Card3D { Label(it, 15, M.Red) } }
 }
 
-@Composable
-private fun SongsPage(u: MixUi, pad: PaddingValues, back: () -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    val songs by Library.songs.collectAsStateWithLifecycle(); val job by SplitService.job.collectAsStateWithLifecycle(); val splitError by SplitService.error.collectAsStateWithLifecycle()
-    // Songs picked here join the mix by themselves once they are split.
-    var waiting by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var toSplit by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var smart by remember { mutableStateOf(Extras.smartBlend(ctx)) }
-    var hear by remember { mutableStateOf<Pair<Int, Player>?>(null) }
-    fun quiet() { hear?.second?.close(); hear = null }
-    DisposableEffect(Unit) { onDispose { quiet() } }
-    LifecycleStartEffect(Unit) { onStopOrDispose { quiet() } }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Library.add(uri) } }
-            r.onSuccess { waiting = waiting + it.id; toSplit = toSplit + it.id }
-            r.onFailure { Diag.problem("Adding a song", it); toast(ctx, it.message ?: "That file could not be added") }
-        }
-    }
-    val video = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) { u.setVideo(it); back() } }
-    val next = toSplit.firstOrNull(); val split = rememberSplitStarter(next ?: "")
-    LaunchedEffect(next, job == null) { if (next != null && job == null) { split(0); toSplit = toSplit.drop(1) } }
-    LaunchedEffect(songs, u.busy) {
-        val s = songs.firstOrNull { it.id in waiting && it.isSplit && !it.isPartial }
-        if (s != null && u.busy == null) { waiting = waiting - s.id; u.add(s) }
-    }
-
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = pad.tight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { PageTop("Add a track", back) }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Knob("Add song", { pick.launch(arrayOf("audio/*", "video/*")) }, Modifier.weight(1f), Ic.Note, "Add song", M.Pink, 84.dp, 17, stacked = true)
-                Knob("Add video", { video.launch(arrayOf("video/*")) }, Modifier.weight(1f), Ic.Play, if (u.mix.video == null) "Add video" else "Change video", M.Blue, 84.dp, 17, stacked = true)
-            }
-        }
-        if (Extras.hum(ctx)) item { HumCard(u) }
-        item { Working(u) }
-        splitError?.let { item { Card3D { Label(it, 15, M.Red); Knob("OK", { SplitService.clearError() }, Modifier.width(80.dp), text = "OK") } } }
-        item {
-            Card3D {
-                SwitchRow("Smart Blend", if (smart) "On. The app matches, lines up and arranges your songs by itself." else "Off. Songs stack as they are, and you blend them by hand.", smart) { smart = it; Extras.setSmartBlend(ctx, it) }
-                if (smart && u.mix.tracks.size > 1) {
-                    Small("Pick how they blend. Undo in the mixer puts it back.")
-                    MixUi.How.entries.forEach { h -> Knob(h.title, { if (u.busy == null) { quiet(); u.blend(h) } }, Modifier.fillMaxWidth().padding(bottom = 3.dp), text = h.title, active = if (h == MixUi.How.AUTO) M.Green else null, height = 52.dp) }
-                } else if (smart) Small("Add a second song to blend.")
-            }
-        }
-        item { Heading("In this mix") }
-        item {
-            Sunk {
-                if (u.mix.tracks.isEmpty()) Small("Nothing yet.")
-                u.mix.tracks.forEachIndexed { i, t ->
-                    Card3D {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            val on = hear?.first == t.id
-                            Knob(if (on) "Stop ${t.title}" else "Play ${t.title}", { if (on) quiet() else { quiet(); u.player.pause(); runCatching { hear = t.id to Player(ctx, Stem.entries.map { File(MixStore.stems(t), it.fileName) }).apply { play() } } } }, Modifier.width(48.dp), if (on) Ic.Pause else Ic.Play, active = M.Songs[i % M.Songs.size].darker(0.6f))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("${i + 1}. ${t.title}", color = M.Ink, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { PART_ORDER.forEach { s -> Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(5.dp)).background(if (t.on[s.ordinal]) M.part(s) else M.Off)) } }
-                            }
-                            Knob("Remove ${t.title}", { quiet(); u.remove(t.id) }, Modifier.width(84.dp), text = "Remove", size = 14)
-                        }
-                    }
-                }
-            }
-        }
-        job?.let { j ->
-            item { Heading("Splitting now") }
-            item { Card3D { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Label(Library.song(j.songId)?.title ?: "Song", 17); Label("${(j.progress * 100).toInt()}%", 17) }; Bar(j.progress, M.Pink); Small("Each song only needs splitting once. You can leave the app while it works.") } }
-        }
-        val rest = songs.filter { s -> job?.songId != s.id }
-        if (rest.isNotEmpty()) item { Heading("From My Songs") }
-        items(rest, key = { it.id }) { s: Song ->
-            Card3D {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(s.title, color = M.Ink, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Small(clock(s.durationMs) + when { s.isPartial -> "  •  first ${spoken(s.splitMs)} split"; s.isSplit -> "  •  split into 6"; s.id in waiting -> "  •  waiting to split"; else -> "  •  not split yet" })
-                    }
-                    if (s.isSplit) Knob("Add ${s.title} to mix", { if (u.busy == null) u.add(s) }, Modifier.width(76.dp), text = "Add", active = M.Green)
-                    else Knob("Split ${s.title}", { waiting = waiting - s.id + s.id; toSplit = toSplit - s.id + s.id }, Modifier.width(76.dp), text = "Split", active = M.Pink)
-                }
-            }
-        }
-    }
-}
-
 /** Records up to a minute, then turns it into notes. The recording itself isn't kept. */
 @Composable
-private fun HumCard(u: MixUi) {
+internal fun HumTray(u: MixUi) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(false) }; var secs by remember { mutableIntStateOf(0) }
     DisposableEffect(Unit) { onDispose { on = false } }
@@ -606,100 +484,10 @@ private fun HumCard(u: MixUi) {
         }
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) record() else toast(ctx, "Humming needs the microphone") }
-    Card3D {
-        Label("Hum a melody", 17); Small("Hum your own tune and it becomes a keyboard track in the mix. Up to a minute.")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Small("Hum your own tune, up to a minute. It becomes a keyboard track.")
         Knob(if (on) "Stop humming" else "Start humming", {
             if (on) on = false else if (u.busy == null) { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) record() else ask.launch(Manifest.permission.RECORD_AUDIO) }
         }, Modifier.fillMaxWidth(), text = if (on) "Stop  •  $secs s" else "Start humming", active = if (on) M.Red else M.Blue, height = 52.dp)
     }
 }
-
-@Composable
-private fun AdjustPage(u: MixUi, pad: PaddingValues, back: () -> Unit) {
-    val t = u.sel?.let { u.mix.track(it) } ?: return LaunchedEffect(Unit) { back() }
-    val n = u.number(t.id)
-    // Taps show at once; the sound follows after the song is worked out again.
-    var speed by remember(t.id, t.speed) { mutableStateOf(t.speed) }; var key by remember(t.id, t.key) { mutableIntStateOf(t.key) }
-    fun sign(v: String, neg: Boolean, zero: Boolean) = if (zero) "0" else if (neg) "−$v" else "+$v"
-    fun set(s: Double, k: Int) { speed = s.coerceIn(-20.0, 20.0); key = k.coerceIn(-12, 12); u.retime(t.id, speed, key, false) }
-    @Composable fun slide(label: String, v: Int, max: Int, text: String, color: Color, extra: (@Composable () -> Unit)? = null, put: (MixTrack, Int) -> MixTrack) =
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            var sliding by remember { mutableStateOf(false) }
-            Box(Modifier.width(66.dp)) { Label(label) }
-            Slider(v.toFloat(), { x -> if (!sliding) { sliding = true; u.begin() }; u.live { m -> m.track(t.id)?.let { m.with(put(it, x.roundToInt())) } ?: m } }, Modifier.weight(1f).height(42.dp).semantics { contentDescription = "$label amount" },
-                valueRange = 0f..max.toFloat(), onValueChangeFinished = { sliding = false; u.done() }, colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = M.Tray))
-            Box(Modifier.width(44.dp)) { Label(text) }
-            extra?.invoke()
-        }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = pad.tight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageTop("Adjust Song $n", back) }
-        item { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Knob("Play or pause", { if (u.player.playing) u.player.pause() else u.player.play() }, Modifier.width(66.dp), if (u.playing) Ic.Pause else Ic.Play, active = M.Pink); Box(Modifier.weight(1f)) { Small(t.title) } } }
-        item { Working(u) }
-        item {
-            Card3D {
-                Heading("How loud each part is")
-                PART_ORDER.forEach { s ->
-                    val k = s.ordinal; val alone = t.on.withIndex().all { (i, v) -> v == (i == k) }
-                    slide(s.short, if (t.on[k]) t.vol[k] else 0, 100, if (t.on[k]) "${t.vol[k]}" else "Off", M.part(s), extra = { Knob("Only ${s.short}", { u.only(t.id, k) }, Modifier.width(56.dp), text = "Only", active = if (alone) M.part(s) else null, height = 38.dp, size = 13) }) { m, v ->
-                        m.copy(vol = m.vol.mapIndexed { i, o -> if (i == k) v else o }, on = m.on.mapIndexed { i, o -> if (i == k) v > 0 else o })
-                    }
-                }
-            }
-        }
-        item {
-            Card3D {
-                Heading("Speed and key")
-                if (n > 1) Knob("Match to Song 1", { if (u.busy == null) u.match(t.id) }, Modifier.fillMaxWidth(), text = if (t.matched) "Matched to Song 1" else "Match to Song 1", active = M.Green.takeIf { t.matched }, height = 50.dp, size = 16)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    @Composable fun step(name: String, value: String, less: String, more: String, f: (Int) -> Unit) = Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Label(name)
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(M.Tray).padding(5.dp, 5.dp, 5.dp, 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Knob(less, { f(-1) }, Modifier.width(44.dp), text = "−", height = 44.dp, size = 22); Label(value, 16); Knob(more, { f(1) }, Modifier.width(44.dp), text = "+", height = 44.dp, size = 22)
-                        }
-                    }
-                    step("Speed", sign("%.1f".format(abs(speed)).removeSuffix(".0") + "%", speed < 0, speed == 0.0), "Slower", "Faster") { set(speed + it, key) }
-                    step("Key", sign("${abs(key)}", key < 0, key == 0), "Lower key", "Higher key") { set(speed, key + it) }
-                }
-            }
-        }
-        item {
-            Card3D {
-                Heading("Fades")
-                slide("Fade in", t.fadeIn, 50, "%.1f s".format(t.fadeIn / 10f), M.Pink) { m, v -> m.copy(fadeIn = v) }
-                slide("Fade out", t.fadeOut, 50, "%.1f s".format(t.fadeOut / 10f), M.Pink) { m, v -> m.copy(fadeOut = v) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExportPage(u: MixUi, pad: PaddingValues, songs: () -> Unit, back: () -> Unit) {
-    var name by rememberSaveable { mutableStateOf(u.mix.name) }
-    var kind by rememberSaveable { mutableStateOf(if (u.mix.video != null) MixExport.Kind.VIDEO else MixExport.Kind.M4A) }
-    var saved by remember { mutableStateOf<String?>(null) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = pad.tight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { PageTop("Export", back) }
-        item { Heading("Name"); OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth().padding(top = 8.dp).semantics { contentDescription = "Name" }, singleLine = true, shape = RoundedCornerShape(16.dp)) }
-        item { Heading("Save as") }
-        item {
-            Sunk {
-                MixExport.Kind.entries.forEach { k ->
-                    val on = k == kind
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) M.Blue else Color(0xFFF3F6FD)).tap { kind = k; saved = null }.semantics { role = Role.RadioButton; stateDescription = if (on) "Chosen" else "Not chosen"; onClick { kind = k; true } }.padding(18.dp, 14.dp)) {
-                        Text(k.title, color = if (on) Color.White else M.Ink, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                        Text(if (k == MixExport.Kind.VIDEO && u.mix.video == null) "Add a video on the Songs page first" else k.note, color = if (on) Color.White else M.Soft, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-        item { Working(u); saved?.let { Card3D { Label(it, 16, M.Green) } } }
-        item {
-            val need = kind == MixExport.Kind.VIDEO && u.mix.video == null
-            Knob(kind.action, { if (need) songs() else if (u.busy == null) { saved = null; u.player.pause(); u.export(kind, name) { saved = it } } }, Modifier.fillMaxWidth(), text = if (need) "Add a video" else kind.action, active = M.Pink, height = 64.dp, size = 20)
-        }
-        item { Small("Keep the app open until it says saved.") }
-    }
-}
-
-
-

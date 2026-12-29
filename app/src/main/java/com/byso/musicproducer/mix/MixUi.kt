@@ -68,8 +68,10 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
         stopWork();history.addLast(mix);show(m);settle();loadPeaks();msg="Restored"
         sel=m.tracks.lastOrNull()?.id
     }
+    /** True while a chosen stretch repeats. */
+    var looping by mutableStateOf(false); private set
     fun jump(at:Long, play:Boolean=false) {
-        player.repeatRange=null
+        player.repeatRange=null;looping=false
         frame=at.coerceIn(0,mix.end)
         player.seek(frame)
         if(play)player.play()
@@ -82,7 +84,7 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
     }
     fun loop(a:Long,b:Long){
         if(b-a<Mix.MIN)return
-        jump(a);player.repeatRange=a until b;player.play()
+        jump(a);player.repeatRange=a until b;looping=true;player.play()
     }
     val previousVersions get()=history.toList().asReversed()
     private val history = ArrayDeque<Mix>()
@@ -311,7 +313,7 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
                     progress=it
                 }
                 withContext(Dispatchers.Main) {
-                    if(mix!==attached) error("Mix edited. Open Video beat and rebuild to use the current mix.")
+                    if(mix!==attached) error("Mix edited. Tap Add, Video, then Remake music to use the current mix.")
                     if(attached===before)remember()
                     show(output);settle();loadPeaks()
                     sel=mix.tracks.lastOrNull()?.id
@@ -418,7 +420,7 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
         }.also { worker = it }
     }
     fun export(kind: MixExport.Kind, name: String, done: (String) -> Unit) = work("Saving") {
-        if(kind==MixExport.Kind.VIDEO && mix.videoPending)error("Finish the soundtrack in Video beat before exporting.")
+        if(kind==MixExport.Kind.VIDEO && mix.videoPending)error("Finish the soundtrack in Add, Video, before exporting.")
         val to = MixExport.run(kind, name, mix, stop) { progress = it }
         withContext(Dispatchers.Main) { live { it.copy(name = name) }; settle(); done(to) }
     }

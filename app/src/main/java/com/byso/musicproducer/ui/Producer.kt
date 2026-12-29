@@ -23,51 +23,19 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.io.File
 
-@Composable
-internal fun JoinControls(u: MixUi) {
-    val pairs = remember(u.mix) { u.mix.crossings() }
-    val pair = pairs.firstOrNull { u.frame in it.b.x..it.a.end }
-        ?: pairs.firstOrNull { it.b.track == u.sel || it.a.track == u.sel } ?: pairs.firstOrNull() ?: return
-    var open by remember(pair) { mutableStateOf(false) }
-    val linked = pair.b.afterId == pair.a.id && pair.b.style != "Off"
-    val mode = if (linked) pair.b.style else "Choose"
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        OutlinedButton({ open=true },Modifier.weight(1f),contentPadding=PaddingValues(4.dp)) {
-            Text("Overlap · $mode",maxLines=1,fontSize=13.sp)
-        }
-        Button({ u.syncCross(pair) },enabled=u.busy==null,contentPadding=PaddingValues(8.dp)) { Text("Sync") }
-        TextButton({
-            val pos=(pair.b.x-2L*RATE).coerceAtLeast(0)
-            u.player.seek(pos); u.frame=pos; u.player.play()
-        },contentPadding=PaddingValues(4.dp)) { Text("Preview") }
-    }
-    if (open) AlertDialog(onDismissRequest={open=false},title={ Text("Transition") },text={
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(u.mix.track(pair.a.track)?.title.orEmpty()+" → "+u.mix.track(pair.b.track)?.title.orEmpty())
-            Text("Choose a fade. Sync also matches timing when possible.",fontSize=14.sp)
-            listOf("Auto","Smooth","Beat drop","Bass swap","Instrument swap","DJ blend","Off").forEach { name ->
-                TextButton({
-                    u.change("Transition · $name") { it.with(pair.b.copy(afterId=pair.a.id,style=name)) }
-                    open=false
-                },Modifier.fillMaxWidth()) { Text(if (name=="Off") "Off · play both together" else name) }
-            }
-        }
-    }, confirmButton={ TextButton({open=false}) {Text("Close")} })
-}
-
 private fun tip(u: MixUi, question: String): String {
     val engine=u.player.engine
     val q=question.lowercase()
     val current=u.mix.clips.filter { u.frame>=it.x && u.frame<it.end }
-    if (u.mix.tracks.isEmpty()) return "Start with Add track for a song, or Make beat for an instrument."
+    if (u.mix.tracks.isEmpty()) return "Start with Add: pick a song, or make a beat."
     if (current.isEmpty()) return "The playhead is in a gap. Move it over a waveform to hear that section."
     val transition=u.mix.crossings().firstOrNull { u.frame in it.b.x..it.a.end }
     return when {
         q.contains("tempo") || q.contains("bpm") -> if (u.mix.beat>0) "Your timeline is around "+Math.round(60.0*RATE/u.mix.beat)+" beats per minute." else "There is no steady tempo on this timeline yet."
-        q.contains("bass") -> if (engine.low>.45f) "The low end is strong. Try lowering one bass part in Adjust." else "Try a short bass pattern under the kick and leave a gap before the next downbeat."
+        q.contains("bass") -> if (engine.low>.45f) "The low end is strong. Try lowering one bass part in Sound." else "Try a short bass pattern under the kick and leave a gap before the next downbeat."
         q.contains("guitar") -> "Try a sparse guitar answer after the vocal, then solo it before adding it to the mix."
-        transition!=null || q.contains("transition") -> if (transition==null) "Drag the next song over the end of this one, then tap Sync." else if (transition.b.afterId!=transition.a.id) "Tap Sync to line up this overlap." else "Preview the handoff. Try Bass swap if the low end doubles up."
-        engine.reduction<.85f -> "The limiter is working hard. Lower the loudest track in Adjust."
+        transition!=null || q.contains("transition") -> if (transition==null) "Drag the next song over the end of this one, then tap Blend." else if (transition.b.afterId!=transition.a.id) "Tap Blend, then Line up beats, for this overlap." else "Preview the handoff. Try Bass swap if the low end doubles up."
+        engine.reduction<.85f -> "The limiter is working hard. Lower the loudest track in Sound."
         engine.level<.002f -> "This section is very quiet. Check which instruments are muted."
         engine.low>.52f -> "Bass is prominent. Try leaving space for the kick or lowering the bass."
         current.size>1 -> "Try muting one vocal during this overlap to give the other more space."
@@ -77,7 +45,7 @@ private fun tip(u: MixUi, question: String): String {
 
 // Render a short, separate snapshot. The playback thread keeps its own readers and limiter.
 private fun review(ctx: android.content.Context, mix: Mix, position: Long, ai: Ai, question: String): String {
-    val key=Keys.get(ctx,ai) ?: error("Add your key under Library, Settings first.")
+    val key=Keys.get(ctx,ai) ?: error("Add your key in the menu, under Settings, first.")
     val start=(position-4L*RATE).coerceAtLeast(0)
     val count=minOf(8L*RATE,mix.end-start).toInt()
     require(count>0) { "Move the playhead onto a track." }
@@ -111,8 +79,12 @@ private fun review(ctx: android.content.Context, mix: Mix, position: Long, ai: A
     } finally { file.delete();audio.delete() }
 }
 
+/** What the Ideas tray needs from the coach. */
+internal class Coach(val label: String, val open: () -> Unit, val talk: () -> Unit, val ask: () -> Unit)
+
+/** Keeps the coach running and shows its panel when asked. */
 @Composable
-internal fun ProducerControls(u: MixUi, modifier: Modifier, makeBeat: ()->Unit) {
+internal fun rememberCoach(u: MixUi, makeBeat: ()->Unit): Coach {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     val settings=remember { ctx.getSharedPreferences("coach",0) }
@@ -130,7 +102,7 @@ internal fun ProducerControls(u: MixUi, modifier: Modifier, makeBeat: ()->Unit) 
     LifecycleStartEffect(Unit) { active=true; onStopOrDispose { active=false; speech.stop() } }
     DisposableEffect(Unit) { onDispose { speech.stop();speech.shutdown() } }
     fun say(line:String) {
-        answer=line
+        answer=line;u.msg=line
         if (ready && active && mode!=0) speech.speak(line,TextToSpeech.QUEUE_FLUSH,null,"studio")
     }
     fun respond(q:String) {
@@ -168,8 +140,10 @@ internal fun ProducerControls(u: MixUi, modifier: Modifier, makeBeat: ()->Unit) 
             delay(interval*1000L)
         }
     }
-    Button({shown=true},modifier.height(48.dp),contentPadding=PaddingValues(4.dp)) {
-        Text(if(mode==3)"Co-produce" else if (mode==2) "Live coach" else "Coach",fontSize=14.sp)
+    fun talk() {
+        speech.stop();u.player.pause()
+        runCatching { mic.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)) }
+            .onFailure {answer="Voice input unavailable. Type a question instead.";shown=true}
     }
     if (shown) AlertDialog(onDismissRequest={shown=false},title={Text("Producer coach")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -186,11 +160,7 @@ internal fun ProducerControls(u: MixUi, modifier: Modifier, makeBeat: ()->Unit) 
             OutlinedTextField(question,{question=it.take(360)},label={Text("Ask about this section")},maxLines=3)
             Row {
                 TextButton({respond(question)}) {Text("Do it / tip")}
-                TextButton({
-                    speech.stop();u.player.pause()
-                    runCatching { mic.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)) }
-                        .onFailure {answer="Voice input unavailable. Type a question instead."}
-                }) {Text("Speak")}
+                TextButton({talk()}) {Text("Speak")}
             }
             Text("Speak uses your device's speech service, which may go online.",fontSize=12.sp)
             if (!ready && mode!=0) Text("Voice output unavailable. Tips still appear here.",fontSize=12.sp)
@@ -208,5 +178,5 @@ internal fun ProducerControls(u: MixUi, modifier: Modifier, makeBeat: ()->Unit) 
             finally{waiting=false}
         }
     }){Text("Send once")}},dismissButton={TextButton({confirm=false}){Text("Cancel")}})
+    return Coach(when(mode){0->"Silent";2->"Live";3->"Auto";else->"Ask"},{shown=true},{talk()},{say(tip(u,""))})
 }
-

@@ -56,14 +56,15 @@ private fun secs(n:Long)="%.2fs".format(n.toDouble()/RATE)
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable internal fun MomentBar(u:MixUi){
+/** Opens the liked-moment and video panels, which stay exactly as they were. */
+internal class Moments(val revision:Int,val open:(String)->Unit,val like:(Boolean)->Unit,val edit:(Moment)->Unit)
+
+@Composable internal fun rememberMoments(u:MixUi):Moments{
     val ctx=LocalContext.current
     var page by rememberSaveable { mutableStateOf("") }
     var selected by remember {mutableStateOf<Moment?>(null)}
     var revision by remember {mutableIntStateOf(0)}
     var origin by remember {mutableLongStateOf(0)}
-    var repeating by remember {mutableStateOf(false)}
     var saved by remember {mutableStateOf(emptyList<Moment>())}
     LaunchedEffect(revision,page){if(page!="")saved=withContext(Dispatchers.IO){Moment.all(ctx)}}
     fun open(p:String){
@@ -77,18 +78,8 @@ private fun secs(n:Long)="%.2fs".format(n.toDouble()/RATE)
         val m=u.capture(ctx)?:return
         if(edit){selected=m;open("edit")}else{
             m.store(ctx);revision++;u.msg="Saved · "+m.name
-            toast(ctx,"Saved in Moments")
+            toast(ctx,"Liked. Find it in Add, then Liked")
         }
-    }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
-        Box(Modifier.weight(.88f).height(44.dp).background(berry,RoundedCornerShape(13.dp))
-            .combinedClickable(onClick={capture(false)},onLongClick={capture(true)}),contentAlignment=Alignment.Center){
-            Text("♥ Like",color=Color.White,fontSize=14.sp)
-        }
-        Chip("Moments",false,Modifier.weight(1.2f)){open("list")}
-        Chip("Video beat",false,Modifier.weight(1.33f)){open("video")}
-        if(repeating && u.player.repeatRange!=null)Chip("Stop ∞",true){u.jump(u.frame);repeating=false}
-        else Chip("Redo"){u.redo()}
     }
     if(page=="video") VideoPanel(u){close()}
     if(page=="list")Panel("Moments & loops",{close()}) {
@@ -136,8 +127,9 @@ private fun secs(n:Long)="%.2fs".format(n.toDouble()/RATE)
         }
     }
     if(page=="edit")selected?.let {m->
-        MomentEditor(u,m,origin,saved,{close()},{repeating=true})
+        MomentEditor(u,m,origin,saved,{close()},{})
     }
+    return Moments(revision,{open(it)},{capture(it)},{selected=it;open("edit")})
 }
 
 @Composable private fun MomentEditor(u:MixUi,m:Moment,origin:Long,saved:List<Moment>,close:()->Unit,repeatOn:()->Unit) {
