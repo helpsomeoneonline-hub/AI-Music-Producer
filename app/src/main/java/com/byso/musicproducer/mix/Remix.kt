@@ -199,6 +199,8 @@ object Remix {
         fun pattern(): Array<BooleanArray> {
             fun roll(g: Int, need: Double, wild: Double) = BooleanArray(16) { groove[g][it] + (rng.nextDouble() - 0.5) * wild > need }
             val k = roll(0, 0.55, 0.5); k[0] = true; if (k.count { it } < 2) k[if (rng.nextBoolean()) 8 else 10] = true
+            // One or two extra kicks between the beats keep every take different.
+            repeat(1 + rng.nextInt(2)) { k[intArrayOf(3, 6, 7, 10, 11, 14)[rng.nextInt(6)]] = true }
             val s = roll(1, 0.72, 0.3); if (s.count { it } !in 1..5) { s.fill(false); s[4] = true; s[12] = true }
             val h = roll(2, 0.4, 0.5); for (i in 0 until 16 step if (h.count { it } < 4) 2 else 4) h[i] = true
             return arrayOf(k, s, h)

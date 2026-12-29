@@ -52,7 +52,7 @@ class RemixTest {
     }
 
     @Test fun oneSongWorksAndEachTakeIsDifferent() {
-        val a = song("c", 100.0, 55.0); val takes = (1..2).map { seed -> File(tmp, "t$seed").apply { mkdirs() }.let { Remix.make(listOf(a), Remix.Lead.FIRST, 10L * RATE, emptyList(), seed, it).files.getValue(Stem.DRUMS).readBytes().contentHashCode() } }
-        assertTrue(takes[0] != takes[1]); assertEquals(0, Remix.keyOf("A minor")); assertEquals(7, Remix.keyOf("G major"))
+        val a = song("c", 100.0, 55.0); val takes = (1..6).map { seed -> File(tmp, "t$seed").apply { mkdirs() }.let { Remix.make(listOf(a), Remix.Lead.FIRST, 10L * RATE, emptyList(), seed, it).files.getValue(Stem.DRUMS).readBytes().contentHashCode() } }
+        assertTrue("only ${takes.toSet().size} different", takes.toSet().size >= 4); assertEquals(0, Remix.keyOf("A minor")); assertEquals(7, Remix.keyOf("G major"))
     }
 }
