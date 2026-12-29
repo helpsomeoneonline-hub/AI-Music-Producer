@@ -27,7 +27,13 @@ data class Mix(
     val beat: Double = 0.0, val beatAt: Double = 0.0, val duck:Boolean=true, val cues:List<Long> = emptyList(),
     val videoPending:Boolean=false, val videoFrames:Long=0,
 ) {
-    val end get() = maxOf(if(video!=null) videoFrames else 0L, clips.maxOfOrNull { it.end } ?: 0L)
+    /** Where the last piece stops, switched off or not. */
+    val reach get() = maxOf(if(video!=null) videoFrames else 0L, clips.maxOfOrNull { it.end } ?: 0L)
+    /** Where the sound or picture stops. A song with every part off doesn't keep the mix running in silence. */
+    val end: Long get() {
+        val heard = clips.filter { c -> track(c.track)?.on?.any { it } == true }.maxOfOrNull { it.end } ?: return reach
+        return maxOf(if(video!=null) videoFrames else 0L, heard)
+    }
     fun track(id: Int) = tracks.firstOrNull { it.id == id }
     fun with(t: MixTrack) = copy(tracks = tracks.map { if (it.id == t.id) t else it })
     fun with(c: MixClip) = copy(clips = clips.map { if (it.id == c.id) c else it })

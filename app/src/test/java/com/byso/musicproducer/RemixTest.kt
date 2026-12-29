@@ -51,6 +51,12 @@ class RemixTest {
         }
     }
 
+    @Test fun aSwitchedOffSongDoesNotKeepTheMixRunning() {
+        val m = com.byso.musicproducer.mix.Mix().add("long", "Long", 1000L).add("new", "New", 300L); assertEquals(1000L, m.end)
+        val off = m.with(m.tracks[0].copy(on = List(6) { false })); assertEquals(300L, off.end); assertEquals(1000L, off.reach)
+        assertEquals(1000L, off.with(off.tracks[1].copy(on = List(6) { false })).end)
+    }
+
     @Test fun oneSongWorksAndEachTakeIsDifferent() {
         val a = song("c", 100.0, 55.0); val takes = (1..6).map { seed -> File(tmp, "t$seed").apply { mkdirs() }.let { Remix.make(listOf(a), Remix.Lead.FIRST, 10L * RATE, emptyList(), seed, it).files.getValue(Stem.DRUMS).readBytes().contentHashCode() } }
         assertTrue("only ${takes.toSet().size} different", takes.toSet().size >= 4); assertEquals(0, Remix.keyOf("A minor")); assertEquals(7, Remix.keyOf("G major"))

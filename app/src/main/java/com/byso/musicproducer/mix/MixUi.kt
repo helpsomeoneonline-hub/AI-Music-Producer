@@ -53,7 +53,7 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
     var left by mutableLongStateOf(0L); private set
     val span get() = (total / zoom).toLong().coerceAtLeast(1)
     val maxZoom get() = maxOf(8f, total / (4f * RATE))
-    private fun room(m: Mix) = maxOf(30L * RATE, m.end + m.end / 8)
+    private fun room(m: Mix) = maxOf(30L * RATE, m.reach + m.reach / 8)
     fun look(z: Float, l: Long) { zoom = z.coerceIn(1f, maxZoom); left = l.coerceIn(0, (total - span).coerceAtLeast(0)) }
     fun zoomStep() {
         val z = if (zoom >= maxZoom * 0.95f) 1f else minOf(zoom * 2, maxZoom)
@@ -381,6 +381,8 @@ class MixUi(private val ctx: Context, private val scope: CoroutineScope, start: 
                 sel = mix.tracks.last().id; remade = sel
                 msg = "Your new song is in" + (if (start.tracks.any { t -> picks.any { it.id == t.songId } }) ". The original is switched off so you hear it clearly" else "")
                 jump(at)
+                // Long originals would leave the new song as a sliver, so bring it up close.
+                look(total / (frames * 1.1f), at)
             }
         }
     }
